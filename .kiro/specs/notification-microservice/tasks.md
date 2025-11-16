@@ -289,10 +289,15 @@
   - Test GET /delivery-logs with authorization
   - _Requirements: 1.1, 1.3, 9.1, 9.2, 11.4_
 
-- [-] 9. Implement Celery tasks for notification delivery
+- [x] 9. Implement Celery tasks for notification delivery
 
 
-- [ ] 9.1 Create send_email_task for email delivery
+
+
+
+- [x] 9.1 Create send_email_task for email delivery
+
+
   - Fetch and render email template
   - Send email via Mailjet provider service
   - Create delivery_log record with status and provider response
@@ -300,7 +305,9 @@
   - Implement retry with exponential backoff (bind=True, max_retries=3)
   - _Requirements: 2.1, 2.2, 2.3, 2.4, 8.3, 18.1, 18.2, 12.1, 12.2_
 
-- [ ] 9.2 Create send_push_task for push delivery
+- [x] 9.2 Create send_push_task for push delivery
+
+
   - Fetch device tokens from User Management Service
   - Fetch and render push template
   - Send push via OneSignal provider service
@@ -309,14 +316,18 @@
   - Emit notification.sent or notification.failed event
   - _Requirements: 3.1, 3.2, 3.3, 3.4, 8.3, 18.1, 18.2, 27.1_
 
-- [ ] 9.3 Implement task routing based on priority
+- [x] 9.3 Implement task routing based on priority
+
+
   - Route high priority tasks to notifications.high queue
   - Route default priority tasks to notifications.default queue
   - Route low priority tasks to notifications.low queue
   - Configure Celery to process queues in priority order
   - _Requirements: 26.1, 26.2, 26.3, 26.4, 26.5_
 
-- [ ] 9.4 Write integration tests for Celery tasks
+- [x] 9.4 Write integration tests for Celery tasks
+
+
   - Test email task with mock Mailjet
   - Test push task with mock OneSignal
   - Test task retry on failure
@@ -324,7 +335,14 @@
   - _Requirements: 2.1, 2.3, 3.1, 3.3, 8.1, 8.3_
 
 - [ ] 10. Implement Redis Stream event consumption
-- [ ] 10.1 Create event consumer task for Redis Streams
+
+
+
+
+- [x] 10.1 Create event consumer task for Redis Streams
+
+
+
   - Subscribe to platform.events stream with consumer group "notifications-service"
   - Read events in batches (count=10, block=5000ms)
   - Map event types to notification templates (user.created → welcome_email, trip.ended → trip_summary)
@@ -332,13 +350,18 @@
   - Acknowledge processed events with XACK
   - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.5_
 
-- [ ] 10.2 Implement event-to-template mapping
+- [x] 10.2 Implement event-to-template mapping
+
+
+
   - Create mapping configuration for all event types
   - Handle user.created, user.kyc.updated, booking.created, dispatch.offered, dispatch.accepted, trip.created, trip.ended, incident.reported
   - Extract relevant data from events for template rendering
   - _Requirements: 4.2, 4.3_
 
-- [ ] 10.3 Write integration tests for event consumption
+- [-] 10.3 Write integration tests for event consumption
+
+
   - Test consuming user.created event
   - Test event-to-template mapping
   - Test event acknowledgment

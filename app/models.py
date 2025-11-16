@@ -49,7 +49,7 @@ class Template(Base):
     channel = Column(Enum(ChannelEnum), nullable=False)
     subject = Column(Text, nullable=False)
     body = Column(Text, nullable=False)
-    metadata = Column(JSONB, default={}, server_default=text("'{}'::jsonb"))
+    template_metadata = Column("metadata", JSONB, default={}, server_default=text("'{}'::jsonb"))
     version = Column(Integer, nullable=False, default=1)
     is_active = Column(Boolean, nullable=False, default=True)
     created_at = Column(

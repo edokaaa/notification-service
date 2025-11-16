@@ -8,7 +8,11 @@ celery_app = Celery(
     "notification_service",
     broker=settings.celery_broker_url,
     backend=settings.celery_result_backend,
-    include=["app.tasks.email_tasks"]
+    include=[
+        "app.tasks.email_tasks",
+        "app.tasks.push_tasks",
+        "app.tasks.event_consumer_tasks"
+    ]
 )
 
 # Configure Celery
@@ -28,10 +32,50 @@ celery_app.conf.update(
     task_reject_on_worker_lost=True,
 )
 
-# Queue configuration
+# Priority-based queue configuration
+# Workers should be configured to process queues in this order:
+# celery -A app.celery_app worker -Q notifications.high,notifications.default,notifications.low
 celery_app.conf.task_routes = {
-    "app.tasks.email_tasks.send_email_task": {"queue": "notifications.default"},
+    # Email tasks - routed based on priority parameter
+    "app.tasks.email_tasks.send_email_task": {
+        "queue": "notifications.default"  # Default, can be overridden
+    },
+    # Push tasks - routed based on priority parameter
+    "app.tasks.push_tasks.send_push_task": {
+        "queue": "notifications.default"  # Default, can be overridden
+    },
 }
 
-# Priority configuration
+# Priority configuration for queues
+# High priority: 9 (OTP, SOS, critical alerts)
+# Default priority: 5 (standard notifications)
+# Low priority: 1 (bulk/marketing emails)
 celery_app.conf.task_default_priority = 5
+
+# Queue priority settings
+celery_app.conf.broker_transport_options = {
+    "priority_steps": [1, 5, 9],  # Define priority levels
+    "queue_order_strategy": "priority",  # Process by priority
+}
+
+
+def route_task_by_priority(task_name: str, priority: str = "default") -> dict:
+    """
+    Route task to appropriate queue based on priority.
+    
+    Args:
+        task_name: Name of the task
+        priority: Priority level (high, default, low)
+    
+    Returns:
+        Dict with queue and priority configuration
+        
+    Requirements: 26.1, 26.2, 26.3, 26.4, 26.5
+    """
+    priority_map = {
+        "high": {"queue": "notifications.high", "priority": 9},
+        "default": {"queue": "notifications.default", "priority": 5},
+        "low": {"queue": "notifications.low", "priority": 1},
+    }
+    
+    return priority_map.get(priority, priority_map["default"])

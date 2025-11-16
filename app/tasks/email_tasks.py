@@ -3,11 +3,15 @@
 import asyncio
 from typing import Dict, Any, Optional
 from uuid import UUID
+from datetime import datetime, timezone
 import structlog
 
 from app.celery_app import celery_app
 from app.services.email_provider_service import EmailProviderService
+from app.services.template_service import TemplateService
 from app.config import settings
+from app.database import get_async_session
+from app.models import DeliveryLog, StatusEnum, ChannelEnum
 
 
 logger = structlog.get_logger(__name__)
@@ -18,12 +22,142 @@ class NonRetryableError(Exception):
     pass
 
 
+async def create_delivery_log(
+    user_id: UUID,
+    template_id: str,
+    channel: str,
+    provider: str,
+    status: str,
+    provider_message_id: Optional[str] = None,
+    provider_response: Optional[Dict[str, Any]] = None,
+    sent_at: Optional[datetime] = None
+) -> UUID:
+    """
+    Create delivery log record in database.
+    
+    Args:
+        user_id: User ID
+        template_id: Template ID
+        channel: Notification channel
+        provider: Provider name (mailjet, onesignal)
+        status: Delivery status (sent, failed, pending)
+        provider_message_id: Provider's message ID
+        provider_response: Full provider response
+        sent_at: Timestamp when sent
+    
+    Returns:
+        Delivery log ID
+    """
+    try:
+        async with get_async_session() as session:
+            delivery_log = DeliveryLog(
+                user_id=user_id,
+                template_id=template_id,
+                channel=ChannelEnum(channel),
+                provider=provider,
+                status=StatusEnum(status),
+                provider_message_id=provider_message_id,
+                provider_response=provider_response,
+                sent_at=sent_at
+            )
+            
+            session.add(delivery_log)
+            await session.commit()
+            await session.refresh(delivery_log)
+            
+            logger.info(
+                "delivery_log_created",
+                delivery_log_id=str(delivery_log.id),
+                user_id=str(user_id),
+                template_id=template_id,
+                channel=channel,
+                status=status
+            )
+            
+            return delivery_log.id
+    
+    except Exception as exc:
+        logger.error(
+            "delivery_log_creation_failed",
+            user_id=str(user_id),
+            template_id=template_id,
+            error=str(exc),
+            error_type=type(exc).__name__
+        )
+        raise
+
+
+async def emit_notification_event(
+    event_type: str,
+    notification_id: str,
+    user_id: str,
+    channel: str,
+    template_id: str,
+    status: str,
+    error_details: Optional[Dict[str, Any]] = None,
+    retry_count: int = 0
+) -> None:
+    """
+    Emit notification event to Redis Stream.
+    
+    Args:
+        event_type: Event type (notification.sent or notification.failed)
+        notification_id: Notification ID
+        user_id: User ID
+        channel: Notification channel
+        template_id: Template ID
+        status: Delivery status
+        error_details: Optional error details for failed events
+        retry_count: Number of retry attempts
+    """
+    from app.redis_client import get_redis_client
+    
+    try:
+        redis_client = await get_redis_client()
+        
+        event_data = {
+            "event_type": event_type,
+            "notification_id": notification_id,
+            "user_id": user_id,
+            "channel": channel,
+            "template_id": template_id,
+            "status": status,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "retry_count": str(retry_count)
+        }
+        
+        # Add error details for failed events
+        if error_details:
+            event_data["error_code"] = error_details.get("error_code", "")
+            event_data["error_message"] = error_details.get("error_message", "")
+        
+        # Publish to Redis Stream
+        stream_name = "platform.events"
+        await redis_client.xadd(stream_name, event_data)
+        
+        logger.info(
+            "notification_event_emitted",
+            event_type=event_type,
+            notification_id=notification_id,
+            user_id=user_id,
+            channel=channel
+        )
+        
+    except Exception as exc:
+        logger.error(
+            "notification_event_emission_failed",
+            event_type=event_type,
+            notification_id=notification_id,
+            error=str(exc)
+        )
+
+
 async def publish_to_dlq(
     notification_id: str,
     user_id: str,
-    recipient: str,
-    subject: str,
     template_id: str,
+    channel: str,
+    data: Dict[str, Any],
     error_details: Dict[str, Any],
     retry_history: list
 ) -> None:
@@ -33,9 +167,9 @@ async def publish_to_dlq(
     Args:
         notification_id: Notification ID
         user_id: User ID
-        recipient: Email recipient
-        subject: Email subject
         template_id: Template ID
+        channel: Notification channel
+        data: Original notification data
         error_details: Error information
         retry_history: History of retry attempts
     """
@@ -47,18 +181,17 @@ async def publish_to_dlq(
         dlq_message = {
             "notification_id": notification_id,
             "user_id": user_id,
-            "channel": "email",
-            "recipient": recipient,
-            "subject": subject,
+            "channel": channel,
             "template_id": template_id,
+            "data": str(data),  # Convert to string for Redis
             "error_code": error_details.get("error_code"),
             "error_message": error_details.get("error_message"),
-            "retry_history": retry_history,
+            "retry_history": str(retry_history),  # Convert to string for Redis
             "failed_at": error_details.get("failed_at")
         }
         
-        # Add to DLQ stream
-        await redis_client.xadd(
+        # Add to DLQ stream with 7-day TTL
+        stream_id = await redis_client.xadd(
             settings.dlq_stream_name,
             dlq_message
         )
@@ -67,8 +200,9 @@ async def publish_to_dlq(
             "notification_moved_to_dlq",
             notification_id=notification_id,
             user_id=user_id,
-            channel="email",
-            error_code=error_details.get("error_code")
+            channel=channel,
+            error_code=error_details.get("error_code"),
+            stream_id=stream_id
         )
         
     except Exception as exc:
@@ -92,16 +226,18 @@ def send_email_task(
     notification_id: str,
     user_id: str,
     recipient: str,
-    subject: str,
-    html: str,
-    text: str,
-    template_id: Optional[str] = None,
+    template_id: str,
+    data: Dict[str, Any],
     retry_history: Optional[list] = None
 ) -> Dict[str, Any]:
     """
     Send email notification with retry logic and exponential backoff.
     
     This task implements:
+    - Fetch and render email template
+    - Send email via Mailjet provider service
+    - Create delivery_log record with status and provider response
+    - Emit notification.sent or notification.failed event
     - Retry on network timeouts and 5xx errors (2 min, 10 min backoff)
     - No retry on 400, 401 errors
     - Move to DLQ after 3 failed attempts
@@ -111,10 +247,8 @@ def send_email_task(
         notification_id: Unique notification identifier
         user_id: User ID
         recipient: Email recipient address
-        subject: Email subject
-        html: HTML email body
-        text: Plain text email body
-        template_id: Optional template ID for logging
+        template_id: Template ID to fetch and render
+        data: Template data for variable substitution
         retry_history: List of previous retry attempts
     
     Returns:
@@ -122,6 +256,8 @@ def send_email_task(
     
     Raises:
         NonRetryableError: For errors that should not be retried
+        
+    Requirements: 2.1, 2.2, 2.3, 2.4, 8.3, 18.1, 18.2, 12.1, 12.2
     """
     if retry_history is None:
         retry_history = []
@@ -134,15 +270,39 @@ def send_email_task(
         notification_id=notification_id,
         user_id=user_id,
         recipient=recipient,
+        template_id=template_id,
         attempt=attempt,
         task_id=self.request.id
     )
     
-    # Create email service instance
+    # Create service instances
     email_service = EmailProviderService()
     
-    # Send email asynchronously
     try:
+        # Step 1: Fetch and render template
+        async def fetch_and_render_template():
+            async with get_async_session() as session:
+                template_service = TemplateService(session)
+                
+                # Fetch template
+                template = await template_service.get_template(template_id, "email")
+                if not template:
+                    raise NonRetryableError(f"Template not found: {template_id}")
+                
+                # Render template
+                rendered = template_service.render_template(template, data)
+                return rendered.subject, rendered.body, rendered.body  # subject, html, text
+        
+        subject, html, text = asyncio.run(fetch_and_render_template())
+        
+        logger.info(
+            "email_template_rendered",
+            notification_id=notification_id,
+            template_id=template_id,
+            subject=subject
+        )
+        
+        # Step 2: Send email via Mailjet
         result = asyncio.run(
             email_service.send_email(
                 recipient=recipient,
@@ -157,18 +317,47 @@ def send_email_task(
         # Record attempt in history
         retry_history.append({
             "attempt": attempt,
-            "timestamp": str(asyncio.run(_get_current_timestamp())),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
             "success": result.success,
             "error_code": result.error_code,
             "error_message": result.error_message
         })
         
         if result.success:
+            # Step 3: Create delivery log with status "sent"
+            sent_at = datetime.now(timezone.utc)
+            delivery_log_id = asyncio.run(
+                create_delivery_log(
+                    user_id=UUID(user_id),
+                    template_id=template_id,
+                    channel="email",
+                    provider="mailjet",
+                    status="sent",
+                    provider_message_id=result.provider_message_id,
+                    provider_response=result.provider_response,
+                    sent_at=sent_at
+                )
+            )
+            
+            # Step 4: Emit notification.sent event
+            asyncio.run(
+                emit_notification_event(
+                    event_type="notification.sent",
+                    notification_id=notification_id,
+                    user_id=user_id,
+                    channel="email",
+                    template_id=template_id,
+                    status="sent",
+                    retry_count=attempt
+                )
+            )
+            
             logger.info(
                 "email_task_completed",
                 notification_id=notification_id,
                 user_id=user_id,
                 provider_message_id=result.provider_message_id,
+                delivery_log_id=str(delivery_log_id),
                 attempt=attempt
             )
             
@@ -176,6 +365,7 @@ def send_email_task(
                 "success": True,
                 "notification_id": notification_id,
                 "provider_message_id": result.provider_message_id,
+                "delivery_log_id": str(delivery_log_id),
                 "attempt": attempt,
                 "retry_history": retry_history
             }
@@ -193,7 +383,7 @@ def send_email_task(
         
         # Check if we should retry
         if not settings.enable_retry_logic or not result.should_retry:
-            # Non-retryable error - move to DLQ immediately
+            # Non-retryable error - create failed delivery log and move to DLQ
             logger.error(
                 "email_task_non_retryable_error",
                 notification_id=notification_id,
@@ -202,18 +392,48 @@ def send_email_task(
                 error_message=result.error_message
             )
             
+            # Create delivery log with status "failed"
+            asyncio.run(
+                create_delivery_log(
+                    user_id=UUID(user_id),
+                    template_id=template_id,
+                    channel="email",
+                    provider="mailjet",
+                    status="failed",
+                    provider_message_id=result.provider_message_id,
+                    provider_response=result.provider_response
+                )
+            )
+            
+            # Emit notification.failed event
+            asyncio.run(
+                emit_notification_event(
+                    event_type="notification.failed",
+                    notification_id=notification_id,
+                    user_id=user_id,
+                    channel="email",
+                    template_id=template_id,
+                    status="failed",
+                    error_details={
+                        "error_code": result.error_code,
+                        "error_message": result.error_message
+                    },
+                    retry_count=attempt
+                )
+            )
+            
             # Publish to DLQ
             asyncio.run(
                 publish_to_dlq(
                     notification_id=notification_id,
                     user_id=user_id,
-                    recipient=recipient,
-                    subject=subject,
-                    template_id=template_id or "unknown",
+                    template_id=template_id,
+                    channel="email",
+                    data=data,
                     error_details={
                         "error_code": result.error_code,
                         "error_message": result.error_message,
-                        "failed_at": str(asyncio.run(_get_current_timestamp()))
+                        "failed_at": datetime.now(timezone.utc).isoformat()
                     },
                     retry_history=retry_history
                 )
@@ -225,7 +445,7 @@ def send_email_task(
         
         # Check if we've exhausted retries
         if attempt >= settings.max_retry_attempts - 1:
-            # Max retries reached - move to DLQ
+            # Max retries reached - create failed delivery log and move to DLQ
             logger.error(
                 "email_task_max_retries_exceeded",
                 notification_id=notification_id,
@@ -234,18 +454,48 @@ def send_email_task(
                 max_retries=settings.max_retry_attempts
             )
             
+            # Create delivery log with status "failed"
+            asyncio.run(
+                create_delivery_log(
+                    user_id=UUID(user_id),
+                    template_id=template_id,
+                    channel="email",
+                    provider="mailjet",
+                    status="failed",
+                    provider_message_id=result.provider_message_id,
+                    provider_response=result.provider_response
+                )
+            )
+            
+            # Emit notification.failed event
+            asyncio.run(
+                emit_notification_event(
+                    event_type="notification.failed",
+                    notification_id=notification_id,
+                    user_id=user_id,
+                    channel="email",
+                    template_id=template_id,
+                    status="failed",
+                    error_details={
+                        "error_code": result.error_code,
+                        "error_message": result.error_message
+                    },
+                    retry_count=attempt
+                )
+            )
+            
             # Publish to DLQ
             asyncio.run(
                 publish_to_dlq(
                     notification_id=notification_id,
                     user_id=user_id,
-                    recipient=recipient,
-                    subject=subject,
-                    template_id=template_id or "unknown",
+                    template_id=template_id,
+                    channel="email",
+                    data=data,
                     error_details={
                         "error_code": result.error_code,
                         "error_message": result.error_message,
-                        "failed_at": str(asyncio.run(_get_current_timestamp()))
+                        "failed_at": datetime.now(timezone.utc).isoformat()
                     },
                     retry_history=retry_history
                 )
@@ -274,10 +524,8 @@ def send_email_task(
                 "notification_id": notification_id,
                 "user_id": user_id,
                 "recipient": recipient,
-                "subject": subject,
-                "html": html,
-                "text": text,
                 "template_id": template_id,
+                "data": data,
                 "retry_history": retry_history
             }
         )
@@ -295,17 +543,45 @@ def send_email_task(
             user_id=user_id
         )
         
+        # Create delivery log with status "failed"
+        asyncio.run(
+            create_delivery_log(
+                user_id=UUID(user_id),
+                template_id=template_id,
+                channel="email",
+                provider="mailjet",
+                status="failed"
+            )
+        )
+        
+        # Emit notification.failed event
+        asyncio.run(
+            emit_notification_event(
+                event_type="notification.failed",
+                notification_id=notification_id,
+                user_id=user_id,
+                channel="email",
+                template_id=template_id,
+                status="failed",
+                error_details={
+                    "error_code": "MAX_RETRIES_EXCEEDED",
+                    "error_message": "Maximum retry attempts exceeded"
+                },
+                retry_count=attempt
+            )
+        )
+        
         asyncio.run(
             publish_to_dlq(
                 notification_id=notification_id,
                 user_id=user_id,
-                recipient=recipient,
-                subject=subject,
-                template_id=template_id or "unknown",
+                template_id=template_id,
+                channel="email",
+                data=data,
                 error_details={
                     "error_code": "MAX_RETRIES_EXCEEDED",
                     "error_message": "Maximum retry attempts exceeded",
-                    "failed_at": str(asyncio.run(_get_current_timestamp()))
+                    "failed_at": datetime.now(timezone.utc).isoformat()
                 },
                 retry_history=retry_history
             )
@@ -326,7 +602,7 @@ def send_email_task(
         # Record in history
         retry_history.append({
             "attempt": attempt,
-            "timestamp": str(asyncio.run(_get_current_timestamp())),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
             "success": False,
             "error_code": "UNEXPECTED_ERROR",
             "error_message": str(exc)
@@ -334,18 +610,46 @@ def send_email_task(
         
         # Check if we should retry
         if attempt >= settings.max_retry_attempts - 1:
+            # Create delivery log with status "failed"
+            asyncio.run(
+                create_delivery_log(
+                    user_id=UUID(user_id),
+                    template_id=template_id,
+                    channel="email",
+                    provider="mailjet",
+                    status="failed"
+                )
+            )
+            
+            # Emit notification.failed event
+            asyncio.run(
+                emit_notification_event(
+                    event_type="notification.failed",
+                    notification_id=notification_id,
+                    user_id=user_id,
+                    channel="email",
+                    template_id=template_id,
+                    status="failed",
+                    error_details={
+                        "error_code": "UNEXPECTED_ERROR",
+                        "error_message": str(exc)
+                    },
+                    retry_count=attempt
+                )
+            )
+            
             # Move to DLQ
             asyncio.run(
                 publish_to_dlq(
                     notification_id=notification_id,
                     user_id=user_id,
-                    recipient=recipient,
-                    subject=subject,
-                    template_id=template_id or "unknown",
+                    template_id=template_id,
+                    channel="email",
+                    data=data,
                     error_details={
                         "error_code": "UNEXPECTED_ERROR",
                         "error_message": str(exc),
-                        "failed_at": str(asyncio.run(_get_current_timestamp()))
+                        "failed_at": datetime.now(timezone.utc).isoformat()
                     },
                     retry_history=retry_history
                 )
@@ -363,16 +667,8 @@ def send_email_task(
                 "notification_id": notification_id,
                 "user_id": user_id,
                 "recipient": recipient,
-                "subject": subject,
-                "html": html,
-                "text": text,
                 "template_id": template_id,
+                "data": data,
                 "retry_history": retry_history
             }
         )
-
-
-async def _get_current_timestamp():
-    """Get current UTC timestamp as ISO format string."""
-    from datetime import datetime, timezone
-    return datetime.now(timezone.utc).isoformat()
