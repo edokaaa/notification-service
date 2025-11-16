@@ -157,7 +157,12 @@
   - _Requirements: 2.3, 2.4, 17.1, 17.2_
 
 
-- [ ] 6.2 Implement retry logic with exponential backoff for emails
+- [x] 6.2 Implement retry logic with exponential backoff for emails
+
+
+
+
+
 
   - Retry on network timeouts and 5xx errors (2 min, 10 min backoff)
   - Do not retry on 400, 401 errors
@@ -165,7 +170,10 @@
   - _Requirements: 2.5, 12.1, 12.2, 12.3, 12.4_
 
 
-- [ ] 6.3 Implement circuit breaker for Mailjet
+- [x] 6.3 Implement circuit breaker for Mailjet
+
+
+
   - Track consecutive failures (threshold: 5)
   - Open circuit for 30 seconds after threshold
   - Implement half-open state with single test request
@@ -173,39 +181,54 @@
 
   - _Requirements: 14.1, 14.2, 14.3, 14.4, 14.5_
 
-- [ ] 6.4 Write unit tests for email provider service
+- [x] 6.4 Write unit tests for email provider service
+
+
+
+
   - Test successful email sending
   - Test error handling and retry logic
   - Test circuit breaker state transitions
   - _Requirements: 2.3, 2.4, 2.5, 12.1, 14.1_
 
-- [ ] 7. Implement push provider service (OneSignal)
-- [ ] 7.1 Create push provider service with OneSignal integration
+- [x] 7. Implement push provider service (OneSignal)
+
+
+
+- [x] 7.1 Create push provider service with OneSignal integration
+
+
   - Implement send_push() method with async httpx calls
   - Map OneSignal error codes to internal error codes
   - Store notification_id and full response
   - _Requirements: 3.2, 3.3, 17.1, 17.2_
 
-- [ ] 7.2 Implement device token fetching from User Management Service
+- [x] 7.2 Implement device token fetching from User Management Service
+
   - Make authenticated GET request to /api/users/{user_id}/devices
   - Include service JWT in Authorization header
   - Filter for active devices only
   - Handle 404 and service unavailable errors
   - _Requirements: 27.1, 27.2, 27.3, 27.4, 27.5_
 
-- [ ] 7.3 Implement invalid token cleanup
+- [x] 7.3 Implement invalid token cleanup
+
+
   - Detect 400 errors indicating invalid device token
   - Remove invalid token from user profile
   - Emit notification.device_invalid event to Redis Stream
   - _Requirements: 3.4, 18.3_
 
-- [ ] 7.4 Implement retry logic with exponential backoff for push
+- [x] 7.4 Implement retry logic with exponential backoff for push
+
   - Retry on network timeouts and 5xx errors (1 min, 5 min backoff)
   - Do not retry on 400 errors (invalid token)
   - Move to DLQ after 3 failed attempts
   - _Requirements: 3.5, 12.5_
 
-- [ ] 7.5 Write unit tests for push provider service
+- [x] 7.5 Write unit tests for push provider service
+
+
   - Test successful push sending
   - Test device token fetching
   - Test invalid token handling
