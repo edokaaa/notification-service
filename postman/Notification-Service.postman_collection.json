@@ -1,0 +1,596 @@
+{
+  "info": {
+    "name": "Notification Microservice API",
+    "description": "Complete API collection for the Notification Microservice. Includes all endpoints for sending notifications, querying delivery logs, and health checks.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "version": "1.0.0"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{jwt_token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8000",
+      "type": "string"
+    },
+    {
+      "key": "jwt_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "user_id",
+      "value": "550e8400-e29b-41d4-a716-446655440000",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Notifications",
+      "item": [
+        {
+          "name": "Send Email Notification (High Priority)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": \"{{user_id}}\",\n  \"template_id\": \"welcome_email\",\n  \"channel\": \"email\",\n  \"data\": {\n    \"name\": \"John Doe\",\n    \"email\": \"john@example.com\"\n  },\n  \"priority\": \"high\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/notify",
+              "host": ["{{base_url}}"],
+              "path": ["notify"]
+            },
+            "description": "Send a high-priority email notification using a template. The notification will be queued and processed by Celery workers."
+          },
+          "response": [
+            {
+              "name": "Success Response",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"user_id\": \"550e8400-e29b-41d4-a716-446655440000\",\n  \"template_id\": \"welcome_email\",\n  \"channel\": \"email\",\n  \"data\": {\n    \"name\": \"John Doe\",\n    \"email\": \"john@example.com\"\n  },\n  \"priority\": \"high\"\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/notify",
+                  "host": ["{{base_url}}"],
+                  "path": ["notify"]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"notification_id\": \"660e8400-e29b-41d4-a716-446655440001\",\n  \"status\": \"queued\",\n  \"channel\": \"email\",\n  \"queued_at\": \"2025-11-16T10:30:00.123456Z\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Send Push Notification (Default Priority)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": \"{{user_id}}\",\n  \"template_id\": \"trip_update\",\n  \"channel\": \"push\",\n  \"data\": {\n    \"driver_name\": \"Jane Smith\",\n    \"eta_minutes\": 5\n  },\n  \"priority\": \"default\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/notify",
+              "host": ["{{base_url}}"],
+              "path": ["notify"]
+            },
+            "description": "Send a push notification with default priority. Push notifications are sent via OneSignal."
+          },
+          "response": []
+        },
+        {
+          "name": "Send OTP Email",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": \"{{user_id}}\",\n  \"template_id\": \"otp_email\",\n  \"channel\": \"email\",\n  \"data\": {\n    \"code\": \"123456\",\n    \"expires_in_minutes\": 10\n  },\n  \"priority\": \"high\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/notify",
+              "host": ["{{base_url}}"],
+              "path": ["notify"]
+            },
+            "description": "Send an OTP email. Subject to stricter rate limiting (3 per 10 minutes, 10 per hour)."
+          },
+          "response": []
+        },
+        {
+          "name": "Send Low Priority Notification",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": \"{{user_id}}\",\n  \"template_id\": \"newsletter\",\n  \"channel\": \"email\",\n  \"data\": {\n    \"subject\": \"Weekly Newsletter\",\n    \"content\": \"Check out this week's updates!\"\n  },\n  \"priority\": \"low\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/notify",
+              "host": ["{{base_url}}"],
+              "path": ["notify"]
+            },
+            "description": "Send a low-priority notification. These are processed after high and default priority notifications."
+          },
+          "response": []
+        }
+      ],
+      "description": "Endpoints for sending notifications via email or push channels."
+    },
+    {
+      "name": "Delivery Logs",
+      "item": [
+        {
+          "name": "Get All Delivery Logs",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/delivery-logs/{{user_id}}?limit=50&offset=0",
+              "host": ["{{base_url}}"],
+              "path": ["delivery-logs", "{{user_id}}"],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "50",
+                  "description": "Number of results per page (max: 200)"
+                },
+                {
+                  "key": "offset",
+                  "value": "0",
+                  "description": "Pagination offset"
+                }
+              ]
+            },
+            "description": "Retrieve all delivery logs for a user with pagination."
+          },
+          "response": [
+            {
+              "name": "Success Response",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/delivery-logs/{{user_id}}?limit=50&offset=0",
+                  "host": ["{{base_url}}"],
+                  "path": ["delivery-logs", "{{user_id}}"],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "50"
+                    },
+                    {
+                      "key": "offset",
+                      "value": "0"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"user_id\": \"550e8400-e29b-41d4-a716-446655440000\",\n  \"total\": 150,\n  \"logs\": [\n    {\n      \"id\": \"770e8400-e29b-41d4-a716-446655440002\",\n      \"template_id\": \"welcome_email\",\n      \"channel\": \"email\",\n      \"status\": \"sent\",\n      \"provider\": \"mailjet\",\n      \"provider_message_id\": \"msg-12345\",\n      \"sent_at\": \"2025-11-16T10:30:05.123456Z\",\n      \"created_at\": \"2025-11-16T10:30:00.123456Z\"\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get Email Delivery Logs",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/delivery-logs/{{user_id}}?channel=email&limit=20",
+              "host": ["{{base_url}}"],
+              "path": ["delivery-logs", "{{user_id}}"],
+              "query": [
+                {
+                  "key": "channel",
+                  "value": "email",
+                  "description": "Filter by channel (email or push)"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            },
+            "description": "Retrieve only email delivery logs for a user."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Failed Delivery Logs",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/delivery-logs/{{user_id}}?status=failed&limit=20",
+              "host": ["{{base_url}}"],
+              "path": ["delivery-logs", "{{user_id}}"],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "failed",
+                  "description": "Filter by status (sent, failed, pending)"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            },
+            "description": "Retrieve only failed delivery logs for troubleshooting."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Logs by Date Range",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/delivery-logs/{{user_id}}?from_date=2025-11-01T00:00:00Z&to_date=2025-11-16T23:59:59Z&limit=100",
+              "host": ["{{base_url}}"],
+              "path": ["delivery-logs", "{{user_id}}"],
+              "query": [
+                {
+                  "key": "from_date",
+                  "value": "2025-11-01T00:00:00Z",
+                  "description": "Start date (ISO 8601 format)"
+                },
+                {
+                  "key": "to_date",
+                  "value": "2025-11-16T23:59:59Z",
+                  "description": "End date (ISO 8601 format)"
+                },
+                {
+                  "key": "limit",
+                  "value": "100"
+                }
+              ]
+            },
+            "description": "Retrieve delivery logs within a specific date range."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Push Notifications (Sent Only)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/delivery-logs/{{user_id}}?channel=push&status=sent&limit=50",
+              "host": ["{{base_url}}"],
+              "path": ["delivery-logs", "{{user_id}}"],
+              "query": [
+                {
+                  "key": "channel",
+                  "value": "push"
+                },
+                {
+                  "key": "status",
+                  "value": "sent"
+                },
+                {
+                  "key": "limit",
+                  "value": "50"
+                }
+              ]
+            },
+            "description": "Retrieve only successfully sent push notifications."
+          },
+          "response": []
+        }
+      ],
+      "description": "Endpoints for querying notification delivery history."
+    },
+    {
+      "name": "Health & Monitoring",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/health",
+              "host": ["{{base_url}}"],
+              "path": ["health"]
+            },
+            "description": "Check the health status of the service and its dependencies (database, Redis, Celery). No authentication required."
+          },
+          "response": [
+            {
+              "name": "Healthy Response",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/health",
+                  "host": ["{{base_url}}"],
+                  "path": ["health"]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"status\": \"healthy\",\n  \"checks\": {\n    \"database\": \"ok\",\n    \"redis\": \"ok\",\n    \"celery\": \"ok\"\n  },\n  \"timestamp\": \"2025-11-16T10:30:00.123456Z\"\n}"
+            },
+            {
+              "name": "Unhealthy Response",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/health",
+                  "host": ["{{base_url}}"],
+                  "path": ["health"]
+                }
+              },
+              "status": "Service Unavailable",
+              "code": 503,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"status\": \"unhealthy\",\n  \"checks\": {\n    \"database\": \"ok\",\n    \"redis\": \"failed\",\n    \"celery\": \"ok\"\n  },\n  \"timestamp\": \"2025-11-16T10:30:00.123456Z\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Prometheus Metrics",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/metrics",
+              "host": ["{{base_url}}"],
+              "path": ["metrics"]
+            },
+            "description": "Retrieve Prometheus metrics for monitoring. Should be restricted to internal network in production."
+          },
+          "response": []
+        },
+        {
+          "name": "API Documentation (Swagger UI)",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/docs",
+              "host": ["{{base_url}}"],
+              "path": ["docs"]
+            },
+            "description": "Access the interactive Swagger UI documentation."
+          },
+          "response": []
+        },
+        {
+          "name": "API Documentation (ReDoc)",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/redoc",
+              "host": ["{{base_url}}"],
+              "path": ["redoc"]
+            },
+            "description": "Access the ReDoc API documentation."
+          },
+          "response": []
+        }
+      ],
+      "description": "Health check and monitoring endpoints."
+    },
+    {
+      "name": "Error Examples",
+      "item": [
+        {
+          "name": "Invalid Request (Missing Required Field)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": \"{{user_id}}\",\n  \"channel\": \"email\",\n  \"data\": {\n    \"name\": \"John Doe\"\n  }\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/notify",
+              "host": ["{{base_url}}"],
+              "path": ["notify"]
+            },
+            "description": "Example of a 400 Bad Request error due to missing template_id field."
+          },
+          "response": [
+            {
+              "name": "400 Bad Request",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"user_id\": \"550e8400-e29b-41d4-a716-446655440000\",\n  \"channel\": \"email\",\n  \"data\": {\n    \"name\": \"John Doe\"\n  }\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/notify",
+                  "host": ["{{base_url}}"],
+                  "path": ["notify"]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"INVALID_REQUEST\",\n    \"message\": \"Request validation failed\",\n    \"details\": {\n      \"field\": \"template_id\",\n      \"error\": \"field required\"\n    },\n    \"request_id\": \"req-123e4567-e89b-12d3-a456-426614174000\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Template Not Found",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": \"{{user_id}}\",\n  \"template_id\": \"nonexistent_template\",\n  \"channel\": \"email\",\n  \"data\": {\n    \"name\": \"John Doe\"\n  }\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/notify",
+              "host": ["{{base_url}}"],
+              "path": ["notify"]
+            },
+            "description": "Example of a 400 Bad Request error when template doesn't exist."
+          },
+          "response": []
+        },
+        {
+          "name": "Unauthorized (Invalid Token)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "invalid_token_here",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": \"{{user_id}}\",\n  \"template_id\": \"welcome_email\",\n  \"channel\": \"email\",\n  \"data\": {\n    \"name\": \"John Doe\"\n  }\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/notify",
+              "host": ["{{base_url}}"],
+              "path": ["notify"]
+            },
+            "description": "Example of a 401 Unauthorized error with invalid JWT token."
+          },
+          "response": []
+        }
+      ],
+      "description": "Examples of common error responses."
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Pre-request script to check if JWT token is set",
+          "if (!pm.collectionVariables.get('jwt_token')) {",
+          "    console.warn('JWT token is not set. Please set the jwt_token collection variable.');",
+          "}"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Global test script",
+          "pm.test('Response time is less than 2000ms', function () {",
+          "    pm.expect(pm.response.responseTime).to.be.below(2000);",
+          "});",
+          "",
+          "pm.test('Response has correct content type', function () {",
+          "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+          "});"
+        ]
+      }
+    }
+  ]
+}

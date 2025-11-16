@@ -1,0 +1,564 @@
+openapi: 3.0.3
+info:
+  title: Notification Microservice API
+  description: |
+    A centralized notification delivery system for a ride-hailing platform. 
+    Handles email and push notifications through external providers (Mailjet and OneSignal).
+    
+    ## Features
+    - Multi-channel delivery (Email and Push)
+    - Event-driven architecture
+    - Rate limiting and retry logic
+    - Circuit breaker for fault tolerance
+    - Template management with versioning
+    - Comprehensive delivery tracking
+    
+    ## Authentication
+    All endpoints (except `/health`) require JWT authentication via the `Authorization` header.
+    
+    ## Rate Limiting
+    - **OTP Notifications**: 3 per 10 minutes, 10 per hour
+    - **General Notifications**: 100 per hour, 500 per day
+    
+  version: 1.0.0
+  contact:
+    name: API Support
+    email: support@example.com
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: http://localhost:8000
+    description: Local development server
+  - url: https://notifications.example.com
+    description: Production server
+
+tags:
+  - name: Notifications
+    description: Send notifications via email or push channels
+  - name: Delivery Logs
+    description: Query notification delivery history
+  - name: Health & Monitoring
+    description: Health checks and monitoring endpoints
+
+paths:
+  /notify:
+    post:
+      tags:
+        - Notifications
+      summary: Send a notification
+      description: |
+        Send a notification via email or push channel. The notification is queued 
+        and processed asynchronously by Celery workers.
+        
+        **Priority Levels:**
+        - `high`: Processed immediately (OTP, critical alerts)
+        - `default`: Standard processing
+        - `low`: Processed after high and default priority
+        
+        **Rate Limits:**
+        - OTP templates: 3 per 10 minutes, 10 per hour
+        - Other templates: 100 per hour, 500 per day
+      operationId: sendNotification
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotificationRequest'
+            examples:
+              emailHighPriority:
+                summary: High priority email
+                value:
+                  user_id: "550e8400-e29b-41d4-a716-446655440000"
+                  template_id: "welcome_email"
+                  channel: "email"
+                  data:
+                    name: "John Doe"
+                    email: "john@example.com"
+                  priority: "high"
+              pushNotification:
+                summary: Push notification
+                value:
+                  user_id: "550e8400-e29b-41d4-a716-446655440000"
+                  template_id: "trip_update"
+                  channel: "push"
+                  data:
+                    driver_name: "Jane Smith"
+                    eta_minutes: 5
+                  priority: "default"
+              otpEmail:
+                summary: OTP email
+                value:
+                  user_id: "550e8400-e29b-41d4-a716-446655440000"
+                  template_id: "otp_email"
+                  channel: "email"
+                  data:
+                    code: "123456"
+                    expires_in_minutes: 10
+                  priority: "high"
+      responses:
+        '200':
+          description: Notification queued successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationResponse'
+              example:
+                notification_id: "660e8400-e29b-41d4-a716-446655440001"
+                status: "queued"
+                channel: "email"
+                queued_at: "2025-11-16T10:30:00.123456Z"
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                invalidRequest:
+                  summary: Invalid request
+                  value:
+                    error:
+                      code: "INVALID_REQUEST"
+                      message: "Request validation failed"
+                      details:
+                        field: "channel"
+                        error: "value is not a valid enumeration member"
+                      request_id: "req-123e4567-e89b-12d3-a456-426614174000"
+                templateNotFound:
+                  summary: Template not found
+                  value:
+                    error:
+                      code: "TEMPLATE_NOT_FOUND"
+                      message: "Template 'invalid_template' does not exist"
+                      request_id: "req-123e4567-e89b-12d3-a456-426614174000"
+                channelDisabled:
+                  summary: Channel disabled
+                  value:
+                    error:
+                      code: "CHANNEL_DISABLED"
+                      message: "User has disabled email notifications"
+                      request_id: "req-123e4567-e89b-12d3-a456-426614174000"
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: "RATE_LIMIT_EXCEEDED"
+                  message: "Rate limit exceeded for OTP notifications"
+                  details:
+                    retry_after: 120
+                  request_id: "req-123e4567-e89b-12d3-a456-426614174000"
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /delivery-logs/{user_id}:
+    get:
+      tags:
+        - Delivery Logs
+      summary: Query delivery logs
+      description: |
+        Retrieve notification delivery history for a specific user.
+        
+        **Authorization:** Users can only query their own logs unless they have the `admin` role.
+        
+        **Pagination:** Use `limit` and `offset` parameters for pagination.
+      operationId: getDeliveryLogs
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          description: User identifier (UUID format)
+          schema:
+            type: string
+            format: uuid
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        - name: channel
+          in: query
+          description: Filter by notification channel
+          schema:
+            type: string
+            enum: [email, push]
+          example: "email"
+        - name: status
+          in: query
+          description: Filter by delivery status
+          schema:
+            type: string
+            enum: [sent, failed, pending]
+          example: "sent"
+        - name: from_date
+          in: query
+          description: Start date for filtering (ISO 8601 format)
+          schema:
+            type: string
+            format: date-time
+          example: "2025-11-01T00:00:00Z"
+        - name: to_date
+          in: query
+          description: End date for filtering (ISO 8601 format)
+          schema:
+            type: string
+            format: date-time
+          example: "2025-11-16T23:59:59Z"
+        - name: limit
+          in: query
+          description: Number of results per page
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+          example: 50
+        - name: offset
+          in: query
+          description: Pagination offset
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+          example: 0
+      responses:
+        '200':
+          description: Delivery logs retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeliveryLogsResponse'
+              example:
+                user_id: "550e8400-e29b-41d4-a716-446655440000"
+                total: 150
+                logs:
+                  - id: "770e8400-e29b-41d4-a716-446655440002"
+                    template_id: "welcome_email"
+                    channel: "email"
+                    status: "sent"
+                    provider: "mailjet"
+                    provider_message_id: "msg-12345"
+                    sent_at: "2025-11-16T10:30:05.123456Z"
+                    created_at: "2025-11-16T10:30:00.123456Z"
+                  - id: "880e8400-e29b-41d4-a716-446655440003"
+                    template_id: "trip_update"
+                    channel: "push"
+                    status: "sent"
+                    provider: "onesignal"
+                    provider_message_id: "notif-67890"
+                    sent_at: "2025-11-16T09:15:10.123456Z"
+                    created_at: "2025-11-16T09:15:08.123456Z"
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: "FORBIDDEN"
+                  message: "You are not authorized to access logs for this user"
+                  request_id: "req-123e4567-e89b-12d3-a456-426614174000"
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /health:
+    get:
+      tags:
+        - Health & Monitoring
+      summary: Health check
+      description: |
+        Check the health status of the service and its dependencies.
+        
+        **No authentication required.**
+        
+        Returns HTTP 200 if all checks pass, HTTP 503 if any check fails.
+      operationId: healthCheck
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              example:
+                status: "healthy"
+                checks:
+                  database: "ok"
+                  redis: "ok"
+                  celery: "ok"
+                timestamp: "2025-11-16T10:30:00.123456Z"
+        '503':
+          description: Service is unhealthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              example:
+                status: "unhealthy"
+                checks:
+                  database: "ok"
+                  redis: "failed"
+                  celery: "ok"
+                timestamp: "2025-11-16T10:30:00.123456Z"
+
+  /metrics:
+    get:
+      tags:
+        - Health & Monitoring
+      summary: Prometheus metrics
+      description: |
+        Expose metrics in Prometheus format for monitoring.
+        
+        **Should be restricted to internal network in production.**
+        
+        Metrics include:
+        - `notifications_sent_total`: Total notifications sent
+        - `notifications_delivery_duration_seconds`: Delivery duration
+        - `provider_requests_total`: Provider API requests
+        - `celery_queue_length`: Queue length
+        - `notifications_dlq_size`: Dead letter queue size
+      operationId: prometheusMetrics
+      responses:
+        '200':
+          description: Metrics in Prometheus format
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: |
+                # HELP notifications_sent_total Total notifications sent by channel and status
+                # TYPE notifications_sent_total counter
+                notifications_sent_total{channel="email",status="sent"} 1234.0
+                notifications_sent_total{channel="push",status="sent"} 5678.0
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        JWT token for authentication. Include in the Authorization header as:
+        `Authorization: Bearer <token>`
+        
+        The JWT must contain:
+        - `sub` or `user_id`: User identifier (UUID)
+        - `exp`: Expiration timestamp
+        - `iat`: Issued at timestamp
+
+  schemas:
+    NotificationRequest:
+      type: object
+      required:
+        - user_id
+        - template_id
+        - channel
+      properties:
+        user_id:
+          type: string
+          format: uuid
+          description: Target user identifier
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        template_id:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: Template identifier
+          example: "welcome_email"
+        channel:
+          type: string
+          enum: [email, push]
+          description: Notification channel
+          example: "email"
+        data:
+          type: object
+          additionalProperties: true
+          description: Template variables for rendering
+          example:
+            name: "John Doe"
+            email: "john@example.com"
+        priority:
+          type: string
+          enum: [high, default, low]
+          default: default
+          description: Priority level for processing
+          example: "high"
+
+    NotificationResponse:
+      type: object
+      properties:
+        notification_id:
+          type: string
+          format: uuid
+          description: Unique notification identifier
+          example: "660e8400-e29b-41d4-a716-446655440001"
+        status:
+          type: string
+          enum: [queued, sent]
+          description: Current notification status
+          example: "queued"
+        channel:
+          type: string
+          enum: [email, push]
+          description: Notification channel used
+          example: "email"
+        queued_at:
+          type: string
+          format: date-time
+          description: Timestamp when notification was queued
+          example: "2025-11-16T10:30:00.123456Z"
+
+    DeliveryLogsResponse:
+      type: object
+      properties:
+        user_id:
+          type: string
+          format: uuid
+          description: User identifier
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        total:
+          type: integer
+          description: Total number of logs matching filters
+          example: 150
+        logs:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeliveryLog'
+
+    DeliveryLog:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Unique log identifier
+          example: "770e8400-e29b-41d4-a716-446655440002"
+        template_id:
+          type: string
+          description: Template used for notification
+          example: "welcome_email"
+        channel:
+          type: string
+          enum: [email, push]
+          description: Notification channel
+          example: "email"
+        status:
+          type: string
+          enum: [sent, failed, pending]
+          description: Delivery status
+          example: "sent"
+        provider:
+          type: string
+          description: Provider used for delivery
+          example: "mailjet"
+        provider_message_id:
+          type: string
+          nullable: true
+          description: Provider's message identifier
+          example: "msg-12345"
+        sent_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When notification was sent (null if failed)
+          example: "2025-11-16T10:30:05.123456Z"
+        created_at:
+          type: string
+          format: date-time
+          description: When log was created
+          example: "2025-11-16T10:30:00.123456Z"
+
+    HealthResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [healthy, unhealthy]
+          description: Overall health status
+          example: "healthy"
+        checks:
+          type: object
+          properties:
+            database:
+              type: string
+              enum: [ok, failed, degraded]
+              description: Database connection status
+              example: "ok"
+            redis:
+              type: string
+              enum: [ok, failed, degraded]
+              description: Redis connection status
+              example: "ok"
+            celery:
+              type: string
+              enum: [ok, failed, degraded]
+              description: Celery worker status
+              example: "ok"
+        timestamp:
+          type: string
+          format: date-time
+          description: Timestamp of health check
+          example: "2025-11-16T10:30:00.123456Z"
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+              description: Error code for programmatic handling
+              example: "INVALID_REQUEST"
+            message:
+              type: string
+              description: Human-readable error message
+              example: "Request validation failed"
+            details:
+              type: object
+              additionalProperties: true
+              description: Additional error details
+              example:
+                field: "channel"
+                error: "value is not a valid enumeration member"
+            request_id:
+              type: string
+              format: uuid
+              description: Unique request identifier for debugging
+              example: "req-123e4567-e89b-12d3-a456-426614174000"
+
+  responses:
+    UnauthorizedError:
+      description: Unauthorized - Invalid or missing JWT token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: "INVALID_TOKEN"
+              message: "JWT token is invalid or expired"
+              request_id: "req-123e4567-e89b-12d3-a456-426614174000"
+
+    InternalServerError:
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: "INTERNAL_ERROR"
+              message: "An unexpected error occurred"
+              request_id: "req-123e4567-e89b-12d3-a456-426614174000"

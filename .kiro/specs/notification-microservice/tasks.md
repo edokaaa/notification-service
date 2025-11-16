@@ -596,20 +596,25 @@ ily backups
   - Schedule backup at 2 AM daily
   - Configure backup retention policy
 
-- [-] 20. Create documentation
+- [x] 20. Create documentation
 
 
 
-- [ ] 20.1 Update README.md with setup instructions
+
+
+- [x] 20.1 Update README.md with setup instructions
+
   - Document prerequisites
   - Document installation steps
   - Document environment variables
   - Document running locally and with Docker
 
+
 - [ ] 20.2 Create API documentation
   - Document all endpoints with examples
   - Document authentication requirements
   - Document error responses
+
 
 - [ ] 20.3 Create deployment guide
   - Document production deployment steps
