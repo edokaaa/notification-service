@@ -100,54 +100,77 @@
   - Test sanitization of sensitive fields
   - _Requirements: 16.1, 16.2_
 
-- [ ] 4. Implement rate limiting service
-- [ ] 4.1 Create rate limiter service with Redis operations
+- [x] 4. Implement rate limiting service
+
+
+
+
+- [x] 4.1 Create rate limiter service with Redis operations
+
   - Implement check_otp_rate_limit() for 10-minute and 1-hour windows
   - Implement check_notification_rate_limit() for hourly and daily windows
   - Use Redis INCR with TTL for atomic counter operations
   - Return RateLimitResult with allowed status and retry_after
   - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5, 7.1, 7.2, 7.3, 7.4, 7.5_
 
-- [ ] 4.2 Write unit tests for rate limiting logic
+- [x] 4.2 Write unit tests for rate limiting logic
+
   - Test OTP rate limit enforcement (3/10min, 10/hour)
   - Test general notification rate limits (100/hour, 500/day)
   - Test counter expiration with TTL
   - _Requirements: 6.1, 6.2, 6.3, 6.4, 7.1, 7.2, 7.3_
 
-- [ ] 5. Implement JWT authentication service
-- [ ] 5.1 Create auth service for JWT validation
+- [x] 5. Implement JWT authentication service
+
+
+
+
+- [x] 5.1 Create auth service for JWT validation
+
+
   - Implement validate_jwt() to verify signature and expiration
   - Implement extract_user_context() to get user_id and roles from claims
   - Implement check_authorization() for delivery log access control
   - Implement generate_service_jwt() for service-to-service calls
   - _Requirements: 15.1, 15.2, 15.3, 15.4, 15.5, 9.2, 9.3_
 
-- [ ] 5.2 Create FastAPI middleware for JWT authentication
+- [x] 5.2 Create FastAPI middleware for JWT authentication
+
+
   - Extract JWT from Authorization header
   - Validate token and store user context in request.state
   - Return 401 error for invalid/expired tokens
   - Skip authentication for /health endpoint
   - _Requirements: 15.1, 15.2, 15.3, 11.1_
 
-- [ ] 6. Implement email provider service (Mailjet)
-- [ ] 6.1 Create email provider service with Mailjet integration
+- [x] 6. Implement email provider service (Mailjet)
+
+
+
+
+- [x] 6.1 Create email provider service with Mailjet integration
+
   - Initialize Mailjet client with API credentials
   - Implement send_email() method with async httpx calls
   - Map Mailjet error codes to internal error codes
   - Store provider_message_id and full response
   - _Requirements: 2.3, 2.4, 17.1, 17.2_
 
+
 - [ ] 6.2 Implement retry logic with exponential backoff for emails
+
   - Retry on network timeouts and 5xx errors (2 min, 10 min backoff)
   - Do not retry on 400, 401 errors
   - Move to DLQ after 3 failed attempts
   - _Requirements: 2.5, 12.1, 12.2, 12.3, 12.4_
+
 
 - [ ] 6.3 Implement circuit breaker for Mailjet
   - Track consecutive failures (threshold: 5)
   - Open circuit for 30 seconds after threshold
   - Implement half-open state with single test request
   - Close circuit on successful request
+
   - _Requirements: 14.1, 14.2, 14.3, 14.4, 14.5_
 
 - [ ] 6.4 Write unit tests for email provider service

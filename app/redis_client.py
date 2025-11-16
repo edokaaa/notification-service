@@ -86,6 +86,20 @@ async def close_redis() -> None:
     await redis_client.close()
 
 
+async def get_redis_client() -> Redis:
+    """
+    Get Redis client for use outside of FastAPI dependency injection.
+    
+    Returns:
+        Redis: Async Redis client
+        
+    Example:
+        redis = await get_redis_client()
+        await redis.set("key", "value")
+    """
+    return await redis_client.get_client()
+
+
 # Rate limiting helper functions
 async def check_rate_limit(
     redis: Redis,
