@@ -1,0 +1,208 @@
+"""FastAPI application entry point."""
+
+import uuid
+from contextlib import asynccontextmanager
+from datetime import datetime
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+
+from app.config import settings
+from app.database import engine
+from app.exceptions import (
+    AuthenticationError,
+    AuthorizationError,
+    ChannelDisabledError,
+    RateLimitExceededError,
+    TemplateNotFoundError,
+    NotificationServiceError,
+)
+from app.middleware.auth_middleware import JWTAuthMiddleware
+from app.routers import notifications, health, delivery_logs
+from app.schemas import ErrorDetail, ErrorResponse
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Lifespan context manager for startup and shutdown events."""
+    # Startup
+    yield
+    # Shutdown
+    await engine.dispose()
+
+
+# Create FastAPI app
+app = FastAPI(
+    title="Notification Microservice",
+    description="Centralized notification delivery system for ride-hailing platform",
+    version="0.1.0",
+    lifespan=lifespan,
+)
+
+
+# Add JWT authentication middleware
+app.add_middleware(JWTAuthMiddleware)
+
+
+# Exception handlers
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    """Handle Pydantic validation errors."""
+    request_id = getattr(request.state, "request_id", uuid.uuid4())
+    
+    return JSONResponse(
+        status_code=400,
+        content={
+            "error": {
+                "code": "INVALID_REQUEST",
+                "message": "Request validation failed",
+                "details": {"errors": exc.errors()},
+                "request_id": str(request_id)
+            }
+        }
+    )
+
+
+@app.exception_handler(RateLimitExceededError)
+async def rate_limit_exception_handler(request: Request, exc: RateLimitExceededError):
+    """Handle rate limit exceeded errors."""
+    request_id = getattr(request.state, "request_id", uuid.uuid4())
+    
+    return JSONResponse(
+        status_code=429,
+        content={
+            "error": {
+                "code": exc.code,
+                "message": exc.message,
+                "details": {"retry_after": exc.retry_after},
+                "request_id": str(request_id)
+            }
+        },
+        headers={"Retry-After": str(exc.retry_after)}
+    )
+
+
+@app.exception_handler(AuthenticationError)
+async def authentication_exception_handler(request: Request, exc: AuthenticationError):
+    """Handle authentication errors."""
+    request_id = getattr(request.state, "request_id", uuid.uuid4())
+    
+    return JSONResponse(
+        status_code=401,
+        content={
+            "error": {
+                "code": exc.code,
+                "message": exc.message,
+                "details": None,
+                "request_id": str(request_id)
+            }
+        }
+    )
+
+
+@app.exception_handler(AuthorizationError)
+async def authorization_exception_handler(request: Request, exc: AuthorizationError):
+    """Handle authorization errors."""
+    request_id = getattr(request.state, "request_id", uuid.uuid4())
+    
+    return JSONResponse(
+        status_code=403,
+        content={
+            "error": {
+                "code": exc.code,
+                "message": exc.message,
+                "details": None,
+                "request_id": str(request_id)
+            }
+        }
+    )
+
+
+@app.exception_handler(ChannelDisabledError)
+async def channel_disabled_exception_handler(request: Request, exc: ChannelDisabledError):
+    """Handle channel disabled errors."""
+    request_id = getattr(request.state, "request_id", uuid.uuid4())
+    
+    return JSONResponse(
+        status_code=400,
+        content={
+            "error": {
+                "code": exc.code,
+                "message": exc.message,
+                "details": None,
+                "request_id": str(request_id)
+            }
+        }
+    )
+
+
+@app.exception_handler(TemplateNotFoundError)
+async def template_not_found_exception_handler(request: Request, exc: TemplateNotFoundError):
+    """Handle template not found errors."""
+    request_id = getattr(request.state, "request_id", uuid.uuid4())
+    
+    return JSONResponse(
+        status_code=400,
+        content={
+            "error": {
+                "code": exc.code,
+                "message": exc.message,
+                "details": None,
+                "request_id": str(request_id)
+            }
+        }
+    )
+
+
+@app.exception_handler(NotificationServiceError)
+async def notification_service_exception_handler(request: Request, exc: NotificationServiceError):
+    """Handle generic notification service errors."""
+    request_id = getattr(request.state, "request_id", uuid.uuid4())
+    
+    return JSONResponse(
+        status_code=500,
+        content={
+            "error": {
+                "code": exc.code,
+                "message": exc.message,
+                "details": None,
+                "request_id": str(request_id)
+            }
+        }
+    )
+
+
+@app.exception_handler(Exception)
+async def generic_exception_handler(request: Request, exc: Exception):
+    """Handle unexpected errors."""
+    request_id = getattr(request.state, "request_id", uuid.uuid4())
+    
+    return JSONResponse(
+        status_code=500,
+        content={
+            "error": {
+                "code": "INTERNAL_ERROR",
+                "message": "An unexpected error occurred",
+                "details": {"error": str(exc)},
+                "request_id": str(request_id)
+            }
+        }
+    )
+
+
+# Include routers
+app.include_router(notifications.router, tags=["notifications"])
+app.include_router(health.router, tags=["health"])
+app.include_router(delivery_logs.router, tags=["delivery-logs"])
+
+
+@app.get("/")
+async def root():
+    """Root endpoint."""
+    return {
+        "service": "Notification Microservice",
+        "version": "0.1.0",
+        "status": "running",
+        "timestamp": datetime.utcnow().isoformat()
+    }

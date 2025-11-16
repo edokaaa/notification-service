@@ -235,8 +235,14 @@
   - Test retry logic
   - _Requirements: 3.2, 3.3, 3.4, 27.1_
 
-- [ ] 8. Implement FastAPI endpoints
-- [ ] 8.1 Create POST /notify endpoint
+- [x] 8. Implement FastAPI endpoints
+
+
+
+
+- [x] 8.1 Create POST /notify endpoint
+
+
   - Validate request body with NotificationRequest schema
   - Check user preferences for channel opt-out
   - Check rate limits (OTP or general)
@@ -244,7 +250,9 @@
   - Return 200 with notification_id and queued_at timestamp
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 10.2, 10.3, 6.1, 7.1, 26.1, 26.2, 26.3_
 
-- [ ] 8.2 Create GET /health endpoint
+- [x] 8.2 Create GET /health endpoint
+
+
   - Check PostgreSQL connectivity with timeout
   - Check Redis connectivity with timeout
   - Check Celery worker availability
@@ -252,7 +260,9 @@
   - Return 503 with "unhealthy" status if any check fails
   - _Requirements: 11.1, 11.2, 11.3, 11.4, 11.5_
 
-- [ ] 8.3 Create GET /delivery-logs/{user_id} endpoint
+- [x] 8.3 Create GET /delivery-logs/{user_id} endpoint
+
+
   - Validate JWT and extract user context
   - Check authorization (user can only query own logs unless admin)
   - Apply query filters (channel, status, from_date, to_date)
@@ -260,7 +270,9 @@
   - Return logs ordered by created_at descending with total count
   - _Requirements: 9.1, 9.2, 9.3, 9.4, 9.5, 29.3, 29.4, 29.5_
 
-- [ ] 8.4 Implement error handlers for FastAPI
+- [x] 8.4 Implement error handlers for FastAPI
+
+
   - Create exception handler for ValidationError (400)
   - Create exception handler for RateLimitExceeded (429)
   - Create exception handler for AuthenticationError (401)
@@ -268,14 +280,18 @@
   - Return consistent error response format with error code, message, details, request_id
   - _Requirements: 1.4, 1.5, 6.2, 6.3, 7.2, 7.3, 15.2_
 
-- [ ] 8.5 Write integration tests for API endpoints
+- [x] 8.5 Write integration tests for API endpoints
+
+
   - Test POST /notify with valid request
   - Test POST /notify with rate limiting
   - Test GET /health endpoint
   - Test GET /delivery-logs with authorization
   - _Requirements: 1.1, 1.3, 9.1, 9.2, 11.4_
 
-- [ ] 9. Implement Celery tasks for notification delivery
+- [-] 9. Implement Celery tasks for notification delivery
+
+
 - [ ] 9.1 Create send_email_task for email delivery
   - Fetch and render email template
   - Send email via Mailjet provider service
