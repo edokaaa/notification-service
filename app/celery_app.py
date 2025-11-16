@@ -1,6 +1,7 @@
 """Celery application configuration."""
 
 from celery import Celery
+from celery.schedules import crontab
 from app.config import settings
 
 # Create Celery app
@@ -11,7 +12,8 @@ celery_app = Celery(
     include=[
         "app.tasks.email_tasks",
         "app.tasks.push_tasks",
-        "app.tasks.event_consumer_tasks"
+        "app.tasks.event_consumer_tasks",
+        "app.tasks.dlq_monitoring_tasks"
     ]
 )
 
@@ -79,3 +81,24 @@ def route_task_by_priority(task_name: str, priority: str = "default") -> dict:
     }
     
     return priority_map.get(priority, priority_map["default"])
+
+
+# Celery Beat schedule for periodic tasks
+celery_app.conf.beat_schedule = {
+    # Monitor DLQ size every 5 minutes
+    "monitor-dlq-size": {
+        "task": "app.tasks.dlq_monitoring_tasks.monitor_dlq_size",
+        "schedule": 300.0,  # 5 minutes in seconds
+        "options": {
+            "expires": 240.0,  # Task expires after 4 minutes if not executed
+        }
+    },
+    # Clean up old DLQ messages daily at 2 AM
+    "cleanup-old-dlq-messages": {
+        "task": "app.tasks.dlq_monitoring_tasks.cleanup_old_dlq_messages",
+        "schedule": crontab(hour=2, minute=0),  # Daily at 2 AM
+        "options": {
+            "expires": 3600.0,  # Task expires after 1 hour if not executed
+        }
+    },
+}

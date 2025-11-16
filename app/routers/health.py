@@ -2,6 +2,7 @@
 
 import asyncio
 from datetime import datetime
+import structlog
 
 from fastapi import APIRouter, Depends, status
 from fastapi.responses import JSONResponse
@@ -15,6 +16,7 @@ from app.redis_client import get_redis
 from app.schemas import HealthResponse
 
 
+logger = structlog.get_logger(__name__)
 router = APIRouter()
 
 
@@ -128,6 +130,20 @@ async def health_check(
         status=overall_status,
         checks=checks,
         timestamp=datetime.utcnow()
+    )
+    
+    # Log health check result
+    log_level = "info" if all_ok else "warning"
+    log_func = getattr(logger, log_level)
+    log_func(
+        "health_check_completed",
+        status=overall_status,
+        database=db_status,
+        redis=redis_status,
+        celery=celery_status,
+        database_message=db_message,
+        redis_message=redis_message,
+        celery_message=celery_message
     )
     
     # Return appropriate status code

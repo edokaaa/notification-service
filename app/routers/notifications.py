@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import datetime
+import structlog
 
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,6 +17,7 @@ from redis.asyncio import Redis
 from sqlalchemy import select
 
 
+logger = structlog.get_logger(__name__)
 router = APIRouter()
 
 
@@ -112,6 +114,17 @@ async def send_notification(
                 notification_req.priority, 5
             )
         )
+    
+    logger.info(
+        "notification_queued",
+        notification_id=str(notification_id),
+        user_id=str(notification_req.user_id),
+        channel=notification_req.channel,
+        template_id=notification_req.template_id,
+        priority=notification_req.priority,
+        queue=queue,
+        is_otp=is_otp
+    )
     
     return NotificationResponse(
         notification_id=notification_id,

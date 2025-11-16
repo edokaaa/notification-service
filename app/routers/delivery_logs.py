@@ -3,6 +3,7 @@
 from datetime import datetime
 from typing import Optional
 from uuid import UUID
+import structlog
 
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import func, select
@@ -15,6 +16,7 @@ from app.schemas import DeliveryLog, DeliveryLogsResponse
 from app.services.auth_service import auth_service
 
 
+logger = structlog.get_logger(__name__)
 router = APIRouter()
 
 
@@ -93,6 +95,21 @@ async def get_delivery_logs(
         )
         for log in logs
     ]
+    
+    logger.info(
+        "delivery_logs_retrieved",
+        user_id=str(user_id),
+        requesting_user_id=str(user_context.user_id),
+        total=total,
+        returned=len(log_responses),
+        filters={
+            "channel": channel,
+            "status": status,
+            "from_date": from_date.isoformat() if from_date else None,
+            "to_date": to_date.isoformat() if to_date else None
+        },
+        pagination={"limit": limit, "offset": offset}
+    )
     
     return DeliveryLogsResponse(
         user_id=user_id,

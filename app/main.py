@@ -18,18 +18,27 @@ from app.exceptions import (
     TemplateNotFoundError,
     NotificationServiceError,
 )
+from app.logging_config import configure_logging, get_logger
 from app.middleware.auth_middleware import JWTAuthMiddleware
 from app.routers import notifications, health, delivery_logs
 from app.schemas import ErrorDetail, ErrorResponse
+
+
+# Configure structured logging
+configure_logging(log_level=settings.log_level)
+logger = get_logger()
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Lifespan context manager for startup and shutdown events."""
     # Startup
+    logger.info("application_starting", app_env=settings.app_env)
     yield
     # Shutdown
+    logger.info("application_shutting_down")
     await engine.dispose()
+    logger.info("application_shutdown_complete")
 
 
 # Create FastAPI app
@@ -50,6 +59,14 @@ app.add_middleware(JWTAuthMiddleware)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
     """Handle Pydantic validation errors."""
     request_id = getattr(request.state, "request_id", uuid.uuid4())
+    
+    logger.warning(
+        "validation_error",
+        request_id=str(request_id),
+        path=request.url.path,
+        method=request.method,
+        errors=exc.errors()
+    )
     
     return JSONResponse(
         status_code=400,
@@ -177,6 +194,16 @@ async def notification_service_exception_handler(request: Request, exc: Notifica
 async def generic_exception_handler(request: Request, exc: Exception):
     """Handle unexpected errors."""
     request_id = getattr(request.state, "request_id", uuid.uuid4())
+    
+    logger.error(
+        "unhandled_exception",
+        request_id=str(request_id),
+        path=request.url.path,
+        method=request.method,
+        error_type=type(exc).__name__,
+        error_message=str(exc),
+        exc_info=True
+    )
     
     return JSONResponse(
         status_code=500,

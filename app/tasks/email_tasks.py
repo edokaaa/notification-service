@@ -173,36 +173,18 @@ async def publish_to_dlq(
         error_details: Error information
         retry_history: History of retry attempts
     """
-    from app.redis_client import get_redis_client
+    from app.services.dlq_service import DLQService
     
     try:
-        redis_client = await get_redis_client()
-        
-        dlq_message = {
-            "notification_id": notification_id,
-            "user_id": user_id,
-            "channel": channel,
-            "template_id": template_id,
-            "data": str(data),  # Convert to string for Redis
-            "error_code": error_details.get("error_code"),
-            "error_message": error_details.get("error_message"),
-            "retry_history": str(retry_history),  # Convert to string for Redis
-            "failed_at": error_details.get("failed_at")
-        }
-        
-        # Add to DLQ stream with 7-day TTL
-        stream_id = await redis_client.xadd(
-            settings.dlq_stream_name,
-            dlq_message
-        )
-        
-        logger.info(
-            "notification_moved_to_dlq",
+        dlq_service = DLQService()
+        await dlq_service.publish_to_dlq(
             notification_id=notification_id,
             user_id=user_id,
+            template_id=template_id,
             channel=channel,
-            error_code=error_details.get("error_code"),
-            stream_id=stream_id
+            data=data,
+            error_details=error_details,
+            retry_history=retry_history
         )
         
     except Exception as exc:
