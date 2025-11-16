@@ -1,0 +1,17 @@
+[Unit]
+Description=Daily Database Backup Timer for Notification Service
+Requires=notification-backup.service
+
+[Timer]
+# Run daily at 2:00 AM
+OnCalendar=daily
+OnCalendar=*-*-* 02:00:00
+
+# If the system was off during the scheduled time, run on next boot
+Persistent=true
+
+# Randomize start time by up to 15 minutes to avoid load spikes
+RandomizedDelaySec=15min
+
+[Install]
+WantedBy=timers.target

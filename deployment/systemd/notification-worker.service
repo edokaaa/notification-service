@@ -1,0 +1,23 @@
+[Unit]
+Description=Notification Service Celery Worker
+After=network.target postgresql.service redis.service
+
+[Service]
+Type=simple
+User=appuser
+WorkingDirectory=/opt/notification-service
+Environment="PATH=/opt/notification-service/venv/bin"
+EnvironmentFile=/opt/notification-service/.env
+ExecStart=/opt/notification-service/venv/bin/celery -A app.celery_app worker --loglevel=info --concurrency=10
+Restart=always
+RestartSec=10
+
+# Security hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/notification-service
+
+[Install]
+WantedBy=multi-user.target

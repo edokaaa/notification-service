@@ -1,0 +1,40 @@
+[Unit]
+Description=Notification Service Database Backup
+After=postgresql.service
+Requires=postgresql.service
+
+[Service]
+Type=oneshot
+User=postgres
+Group=postgres
+
+# Environment file with database credentials
+EnvironmentFile=/opt/notification-service/.env
+
+# Backup configuration
+Environment="BACKUP_DIR=/opt/backups/notifications"
+Environment="RETENTION_DAYS=7"
+Environment="LOG_FILE=/var/log/notification-backup.log"
+
+# Optional: Enable cloud storage uploads
+# Environment="ENABLE_S3_UPLOAD=true"
+# Environment="S3_BUCKET=your-bucket-name"
+# Environment="ENABLE_SPACES_UPLOAD=true"
+# Environment="SPACES_BUCKET=your-spaces-bucket"
+# Environment="SPACES_REGION=nyc3"
+
+ExecStart=/opt/notification-service/scripts/backup-db.sh
+
+# Restart on failure
+Restart=on-failure
+RestartSec=5m
+
+# Security hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/backups/notifications /var/log
+
+[Install]
+WantedBy=multi-user.target
