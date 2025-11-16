@@ -11,9 +11,13 @@ deployment/
 ├── systemd/                    # Systemd service files for production
 │   ├── notification-api.service
 │   ├── notification-worker.service
-│   └── notification-beat.service
+│   ├── notification-beat.service
+│   ├── notification-backup.service
+│   └── notification-backup.timer
 ├── scripts/                    # Deployment and maintenance scripts
-│   ├── backup-db.sh
+│   ├── backup-db.sh           # Database backup script
+│   ├── restore-db.sh          # Database restore script
+│   ├── setup-backup.sh        # Automated backup setup
 │   ├── deploy.sh
 │   └── setup-production.sh
 └── README.md                   # This file
@@ -113,6 +117,18 @@ sudo certbot --nginx -d notifications.example.com
 ```
 
 8. **Setup database backups**:
+
+Option A - Using systemd timer (recommended):
+```bash
+sudo deployment/scripts/setup-backup.sh systemd
+```
+
+Option B - Using cron:
+```bash
+sudo deployment/scripts/setup-backup.sh cron
+```
+
+Manual setup:
 ```bash
 sudo cp deployment/scripts/backup-db.sh /opt/notification-service/scripts/
 sudo chmod +x /opt/notification-service/scripts/backup-db.sh
@@ -235,9 +251,52 @@ sudo systemctl restart notification-worker
 
 ## Backup and Recovery
 
+### Automated Backups
+
+The backup system runs daily at 2:00 AM and retains backups for 7 days.
+
+**Configuration:**
+- Backup location: `/opt/backups/notifications/`
+- Retention period: 7 days (configurable via `RETENTION_DAYS` environment variable)
+- Log file: `/var/log/notification-backup.log`
+
+**Using systemd timer:**
+```bash
+# Check backup timer status
+sudo systemctl status notification-backup.timer
+
+# View next scheduled backup
+sudo systemctl list-timers notification-backup.timer
+
+# Manually trigger backup
+sudo systemctl start notification-backup.service
+
+# View backup logs
+sudo journalctl -u notification-backup.service
+sudo tail -f /var/log/notification-backup.log
+```
+
+**Using cron:**
+```bash
+# View scheduled backups
+sudo crontab -u postgres -l
+
+# View backup logs
+sudo tail -f /var/log/notification-backup.log
+```
+
 ### Manual Backup
 ```bash
-/opt/notification-service/scripts/backup-db.sh
+# Run backup script directly
+sudo -u postgres /opt/notification-service/scripts/backup-db.sh
+
+# Or with custom configuration
+sudo -u postgres BACKUP_DIR=/custom/path RETENTION_DAYS=14 /opt/notification-service/scripts/backup-db.sh
+```
+
+### List Available Backups
+```bash
+ls -lh /opt/backups/notifications/
 ```
 
 ### Restore from Backup
@@ -245,11 +304,75 @@ sudo systemctl restart notification-worker
 # Stop services
 sudo systemctl stop notification-api notification-worker notification-beat
 
-# Restore database
-gunzip -c /opt/backups/notifications/notifications_YYYYMMDD_HHMMSS.sql.gz | psql -h localhost -U postgres notifications
+# Restore using restore script (recommended)
+sudo -u postgres /opt/notification-service/scripts/restore-db.sh /opt/backups/notifications/notifications_YYYYMMDD_HHMMSS.sql.gz
+
+# Or restore manually
+gunzip -c /opt/backups/notifications/notifications_YYYYMMDD_HHMMSS.sql.gz | \
+  PGPASSWORD=$DB_PASSWORD psql -h localhost -U postgres notifications
 
 # Start services
 sudo systemctl start notification-api notification-worker notification-beat
+```
+
+### Cloud Storage Integration
+
+To enable automatic uploads to AWS S3 or DigitalOcean Spaces:
+
+**For AWS S3:**
+```bash
+# Install AWS CLI
+sudo apt-get install awscli
+
+# Configure credentials
+aws configure
+
+# Enable S3 upload in systemd service
+sudo nano /etc/systemd/system/notification-backup.service
+# Add:
+# Environment="ENABLE_S3_UPLOAD=true"
+# Environment="S3_BUCKET=your-bucket-name"
+
+sudo systemctl daemon-reload
+sudo systemctl restart notification-backup.timer
+```
+
+**For DigitalOcean Spaces:**
+```bash
+# Install AWS CLI (Spaces uses S3-compatible API)
+sudo apt-get install awscli
+
+# Configure Spaces credentials
+aws configure
+# Access Key: Your Spaces access key
+# Secret Key: Your Spaces secret key
+
+# Enable Spaces upload in systemd service
+sudo nano /etc/systemd/system/notification-backup.service
+# Add:
+# Environment="ENABLE_SPACES_UPLOAD=true"
+# Environment="SPACES_BUCKET=your-spaces-bucket"
+# Environment="SPACES_REGION=nyc3"
+
+sudo systemctl daemon-reload
+sudo systemctl restart notification-backup.timer
+```
+
+### Backup Monitoring
+
+Monitor backup health:
+```bash
+# Check last backup time
+ls -lt /opt/backups/notifications/ | head -n 2
+
+# Check backup sizes
+du -sh /opt/backups/notifications/*
+
+# Verify backup integrity
+gunzip -t /opt/backups/notifications/notifications_YYYYMMDD_HHMMSS.sql.gz
+
+# Check backup logs for errors
+grep ERROR /var/log/notification-backup.log
 ```
 
 ## Updates and Maintenance

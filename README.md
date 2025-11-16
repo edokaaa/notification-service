@@ -12,6 +12,8 @@ A centralized notification delivery system for a ride-hailing platform. Handles 
 - **Template management**: Versioned templates with Jinja2 rendering
 - **Delivery tracking**: Comprehensive logging and audit trail
 - **Health monitoring**: Prometheus metrics and distributed tracing
+- **Dead Letter Queue**: Failed notification management
+- **Graceful shutdown**: Clean service termination
 
 ## Tech Stack
 
@@ -22,81 +24,278 @@ A centralized notification delivery system for a ride-hailing platform. Handles 
 - **Migrations**: Alembic
 - **Authentication**: JWT
 - **Logging**: structlog (JSON format)
-- **Monitoring**: Prometheus + OpenTelemetry
+- **Monitoring**: Prometheus + OpenTelemetry (Jaeger)
+- **Email Provider**: Mailjet
+- **Push Provider**: OneSignal
 
 ## Prerequisites
 
-- Python 3.11+
-- PostgreSQL 15+
-- Redis 7+
-- Mailjet account with API credentials
-- OneSignal account with API credentials
+### Required Software
+
+- **Python 3.11+**: Application runtime
+- **PostgreSQL 15+**: Primary database
+- **Redis 7+**: Message broker and cache
+- **Docker & Docker Compose** (optional): For containerized deployment
+
+### External Services
+
+- **Mailjet Account**: Email delivery provider
+  - Sign up at https://www.mailjet.com/
+  - Obtain API Key and Secret Key from account settings
+  
+- **OneSignal Account**: Push notification provider
+  - Sign up at https://onesignal.com/
+  - Create an app and obtain REST API Key
+  
+- **User Management Service**: For device token retrieval
+  - Must expose `/api/users/{user_id}/devices` endpoint
+  - Must accept service-to-service JWT authentication
 
 ## Installation
 
-### 1. Clone the repository
+### Local Development Setup
+
+#### 1. Clone the repository
 
 ```bash
 git clone <repository-url>
 cd rmc-notifications
 ```
 
-### 2. Create virtual environment
+#### 2. Create and activate virtual environment
 
+**Linux/macOS:**
 ```bash
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
+python3.11 -m venv venv
+source venv/bin/activate
 ```
 
-### 3. Install dependencies
+**Windows:**
+```cmd
+python -m venv venv
+venv\Scripts\activate
+```
+
+#### 3. Install dependencies
 
 ```bash
+pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-### 4. Configure environment variables
+#### 4. Set up PostgreSQL database
+
+**Option A - Using Docker:**
+```bash
+docker run -d \
+  --name notifications-db \
+  -e POSTGRES_USER=postgres \
+  -e POSTGRES_PASSWORD=your_password \
+  -e POSTGRES_DB=notifications \
+  -p 5432:5432 \
+  postgres:15-alpine
+```
+
+**Option B - Local PostgreSQL installation:**
+```bash
+# Create database
+createdb notifications
+
+# Or using psql
+psql -U postgres -c "CREATE DATABASE notifications;"
+```
+
+#### 5. Set up Redis
+
+**Option A - Using Docker:**
+```bash
+docker run -d \
+  --name notifications-redis \
+  -p 6379:6379 \
+  redis:7-alpine
+```
+
+**Option B - Local Redis installation:**
+```bash
+# Ubuntu/Debian
+sudo apt-get install redis-server
+sudo systemctl start redis-server
+
+# macOS
+brew install redis
+brew services start redis
+```
+
+#### 6. Configure environment variables
 
 ```bash
 cp .env.example .env
-# Edit .env with your configuration
 ```
 
-### 5. Run database migrations
+Edit `.env` file with your configuration:
+
+```bash
+# Required Configuration
+APP_ENV=development
+DATABASE_URL=postgresql+asyncpg://postgres:your_password@localhost:5432/notifications
+REDIS_URL=redis://localhost:6379/0
+
+# JWT Authentication
+JWT_SECRET=your-secret-key-min-32-chars
+JWT_ALGORITHM=HS256
+
+# Mailjet Configuration
+MAILJET_API_KEY=your_mailjet_api_key
+MAILJET_SECRET_KEY=your_mailjet_secret_key
+
+# OneSignal Configuration
+ONESIGNAL_API_KEY=your_onesignal_api_key
+ONESIGNAL_APP_ID=your_onesignal_app_id
+
+# User Management Service
+USER_SERVICE_URL=http://localhost:8001
+
+# Optional: Feature Flags (default: true)
+ENABLE_PUSH_NOTIFICATIONS=true
+ENABLE_EMAIL_NOTIFICATIONS=true
+ENABLE_RETRY_LOGIC=true
+ENABLE_CIRCUIT_BREAKER=true
+
+# Optional: Rate Limits
+OTP_RATE_LIMIT_10MIN=3
+OTP_RATE_LIMIT_1HOUR=10
+NOTIFICATION_RATE_LIMIT_HOURLY=100
+NOTIFICATION_RATE_LIMIT_DAILY=500
+```
+
+#### 7. Run database migrations
 
 ```bash
 alembic upgrade head
 ```
 
+This creates the following tables:
+- `templates`: Notification templates with versioning
+- `delivery_logs`: Delivery tracking and audit trail
+- `user_preferences`: User channel preferences
+
+#### 8. Verify installation
+
+```bash
+# Test database connection
+python -c "from app.database import check_db_health; import asyncio; print('DB:', asyncio.run(check_db_health()))"
+
+# Test Redis connection
+python -c "from app.redis_client import redis_client; import asyncio; print('Redis:', asyncio.run(redis_client.check_health()))"
+
+# Test configuration loading
+python -c "from app.config import settings; print('Config loaded:', settings.app_name)"
+```
+
 ## Running Locally
 
-### Start all services with Docker Compose
+### Option 1: Docker Compose (Recommended)
+
+Start all services with a single command:
 
 ```bash
 docker-compose up -d
 ```
 
 This starts:
-- FastAPI application (port 8000)
-- Celery worker
-- Celery beat scheduler
-- PostgreSQL database
-- Redis
+- **API Server**: FastAPI application (port 8000)
+- **Celery Worker**: Background task processor
+- **Celery Beat**: Scheduled task scheduler
+- **PostgreSQL**: Database (port 5432)
+- **Redis**: Message broker and cache (port 6379)
 
-### Or run services individually
+**Useful Docker Compose commands:**
 
-**API Server:**
 ```bash
+# View logs
+docker-compose logs -f api
+docker-compose logs -f worker
+docker-compose logs -f beat
+
+# Stop services
+docker-compose down
+
+# Rebuild after code changes
+docker-compose up -d --build
+
+# Run migrations
+docker-compose exec api alembic upgrade head
+
+# Access API container shell
+docker-compose exec api bash
+```
+
+### Option 2: Run Services Individually
+
+For development with hot-reload:
+
+**Terminal 1 - API Server:**
+```bash
+source venv/bin/activate  # Windows: venv\Scripts\activate
 uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-**Celery Worker:**
+**Terminal 2 - Celery Worker:**
 ```bash
-celery -A app.celery worker --loglevel=info --concurrency=4
+source venv/bin/activate
+celery -A app.celery_app worker --loglevel=info --concurrency=4 -Q notifications.high,notifications.default,notifications.low
 ```
 
-**Celery Beat:**
+**Terminal 3 - Celery Beat (Scheduled Tasks):**
 ```bash
-celery -A app.celery beat --loglevel=info
+source venv/bin/activate
+celery -A app.celery_app beat --loglevel=info
+```
+
+**Terminal 4 - Monitor Celery (Optional):**
+```bash
+source venv/bin/activate
+celery -A app.celery_app flower --port=5555
+# Access at http://localhost:5555
+```
+
+### Accessing the Application
+
+- **API Documentation**: http://localhost:8000/docs (Swagger UI)
+- **Alternative API Docs**: http://localhost:8000/redoc (ReDoc)
+- **Health Check**: http://localhost:8000/health
+- **Metrics**: http://localhost:8000/metrics (Prometheus format)
+- **Celery Flower** (if running): http://localhost:5555
+
+### Testing the API
+
+**Send a test notification:**
+
+```bash
+# Get a JWT token first (from your auth service)
+export TOKEN="your-jwt-token"
+
+# Send email notification
+curl -X POST http://localhost:8000/notify \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "user_id": "550e8400-e29b-41d4-a716-446655440000",
+    "template_id": "welcome_email",
+    "channel": "email",
+    "data": {
+      "name": "John Doe",
+      "email": "john@example.com"
+    },
+    "priority": "high"
+  }'
+
+# Check health
+curl http://localhost:8000/health
+
+# Query delivery logs
+curl -X GET "http://localhost:8000/delivery-logs/550e8400-e29b-41d4-a716-446655440000?limit=10" \
+  -H "Authorization: Bearer $TOKEN"
 ```
 
 ## Project Structure
@@ -210,17 +409,95 @@ Run tests with pytest:
 pytest tests/ -v --cov=app
 ```
 
-## Configuration
+## Environment Variables
 
-All configuration is managed through environment variables. See `.env.example` for available options.
+All configuration is managed through environment variables. See `.env.example` for a complete template.
 
-### Key Configuration Options
+### Core Configuration
 
-- **Rate Limits**: Configure OTP and general notification limits
-- **Feature Flags**: Enable/disable push, email, retry logic, circuit breaker
-- **Connection Pools**: Adjust database and Redis connection settings
-- **Retry Behavior**: Configure backoff intervals and max attempts
-- **Cache TTL**: Set template cache duration
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `APP_ENV` | Yes | - | Environment: `development`, `staging`, `production` |
+| `APP_NAME` | No | `notification-service` | Application name for logging |
+| `DATABASE_URL` | Yes | - | PostgreSQL connection string (asyncpg format) |
+| `REDIS_URL` | Yes | - | Redis connection string |
+| `REDIS_USE_TLS` | No | `false` | Enable TLS for Redis connection |
+
+### Authentication
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `JWT_SECRET` | Yes | - | Secret key for JWT validation (min 32 chars) |
+| `JWT_ALGORITHM` | No | `HS256` | JWT signing algorithm |
+| `JWT_EXPIRATION_MINUTES` | No | `60` | JWT token expiration time |
+
+### Provider Configuration
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `MAILJET_API_KEY` | Yes | - | Mailjet API key |
+| `MAILJET_SECRET_KEY` | Yes | - | Mailjet secret key |
+| `ONESIGNAL_API_KEY` | Yes | - | OneSignal REST API key |
+| `ONESIGNAL_APP_ID` | Yes | - | OneSignal application ID |
+| `USER_SERVICE_URL` | Yes | - | User Management Service base URL |
+
+### Rate Limiting
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `OTP_RATE_LIMIT_10MIN` | No | `3` | Max OTP notifications per 10 minutes |
+| `OTP_RATE_LIMIT_1HOUR` | No | `10` | Max OTP notifications per hour |
+| `NOTIFICATION_RATE_LIMIT_HOURLY` | No | `100` | Max notifications per hour |
+| `NOTIFICATION_RATE_LIMIT_DAILY` | No | `500` | Max notifications per day |
+
+### Feature Flags
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `ENABLE_PUSH_NOTIFICATIONS` | No | `true` | Enable/disable push notifications |
+| `ENABLE_EMAIL_NOTIFICATIONS` | No | `true` | Enable/disable email notifications |
+| `ENABLE_RETRY_LOGIC` | No | `true` | Enable/disable retry on failures |
+| `ENABLE_CIRCUIT_BREAKER` | No | `true` | Enable/disable circuit breaker |
+
+### Database Connection Pool
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `DB_POOL_SIZE` | No | `20` | Connection pool size |
+| `DB_MAX_OVERFLOW` | No | `10` | Max overflow connections |
+| `DB_POOL_TIMEOUT` | No | `30` | Pool timeout in seconds |
+| `DB_POOL_RECYCLE` | No | `3600` | Connection recycle time in seconds |
+
+### Retry Configuration
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `EMAIL_RETRY_BACKOFF_MINUTES` | No | `2,10` | Comma-separated backoff intervals |
+| `PUSH_RETRY_BACKOFF_MINUTES` | No | `1,5` | Comma-separated backoff intervals |
+| `MAX_RETRY_ATTEMPTS` | No | `3` | Maximum retry attempts |
+
+### Circuit Breaker
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `CIRCUIT_BREAKER_THRESHOLD` | No | `5` | Failures before opening circuit |
+| `CIRCUIT_BREAKER_TIMEOUT` | No | `30` | Timeout in seconds before half-open |
+
+### Caching
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `TEMPLATE_CACHE_TTL` | No | `300` | Template cache TTL in seconds (5 min) |
+
+### Logging and Monitoring
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `LOG_LEVEL` | No | `INFO` | Logging level: `DEBUG`, `INFO`, `WARN`, `ERROR` |
+| `ENABLE_TRACING` | No | `false` | Enable distributed tracing |
+| `JAEGER_AGENT_HOST` | No | `localhost` | Jaeger agent hostname |
+| `JAEGER_AGENT_PORT` | No | `6831` | Jaeger agent port |
+| `TRACE_SAMPLE_RATE` | No | `0.1` | Trace sampling rate (0.0-1.0) |
 
 ## Monitoring
 
