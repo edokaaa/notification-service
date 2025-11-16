@@ -16,6 +16,18 @@ Welcome to the Notification Microservice documentation. This index helps you fin
   - Rate limiting details
   - SDK examples (Python, JavaScript/TypeScript)
 
+- **[POSTMAN_SWAGGER_GUIDE.md](POSTMAN_SWAGGER_GUIDE.md)** - Postman and Swagger documentation
+  - Postman collection setup and usage
+  - Swagger UI and ReDoc access
+  - Testing workflows
+  - Troubleshooting guide
+
+- **[openapi.yaml](openapi.yaml)** - OpenAPI 3.0 specification
+  - Machine-readable API specification
+  - Import into Postman, Insomnia, or other tools
+  - Generate client SDKs
+  - Validate API responses
+
 ## Deployment
 
 - **[DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md)** - Production deployment guide
@@ -98,7 +110,9 @@ Start with:
 
 Start with:
 1. [API_DOCUMENTATION.md](API_DOCUMENTATION.md) - Complete API reference
-2. [README.md](README.md) - Service overview and features
+2. [POSTMAN_SWAGGER_GUIDE.md](POSTMAN_SWAGGER_GUIDE.md) - Interactive testing
+3. [openapi.yaml](openapi.yaml) - OpenAPI specification
+4. [README.md](README.md) - Service overview and features
 
 ### System Administrators
 
@@ -114,6 +128,9 @@ Start with:
 - **Setting up locally**: [README.md](README.md#installation) → [SETUP_GUIDE.md](SETUP_GUIDE.md)
 - **Deploying to production**: [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md)
 - **Using the API**: [API_DOCUMENTATION.md](API_DOCUMENTATION.md)
+- **Testing with Postman**: [POSTMAN_SWAGGER_GUIDE.md](POSTMAN_SWAGGER_GUIDE.md)
+- **Testing with Swagger**: http://localhost:8000/docs
+- **Generating client SDKs**: [POSTMAN_SWAGGER_GUIDE.md](POSTMAN_SWAGGER_GUIDE.md#using-the-openapi-specification)
 - **Configuring backups**: [deployment/BACKUP_GUIDE.md](deployment/BACKUP_GUIDE.md)
 - **Troubleshooting**: [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md#troubleshooting)
 - **Understanding metrics**: [PROMETHEUS_METRICS_IMPLEMENTATION.md](PROMETHEUS_METRICS_IMPLEMENTATION.md)
