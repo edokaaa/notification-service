@@ -22,11 +22,24 @@ from app.logging_config import configure_logging, get_logger
 from app.middleware.auth_middleware import JWTAuthMiddleware
 from app.routers import notifications, health, delivery_logs
 from app.schemas import ErrorDetail, ErrorResponse
+from app.tracing import (
+    configure_tracing,
+    instrument_fastapi,
+    instrument_sqlalchemy,
+    instrument_redis,
+)
+
+# Import Prometheus metrics
+from prometheus_client import generate_latest, CONTENT_TYPE_LATEST
+from fastapi.responses import Response
 
 
 # Configure structured logging
 configure_logging(log_level=settings.log_level)
 logger = get_logger()
+
+# Configure distributed tracing
+tracer_provider = configure_tracing()
 
 
 @asynccontextmanager
@@ -34,10 +47,25 @@ async def lifespan(app: FastAPI):
     """Lifespan context manager for startup and shutdown events."""
     # Startup
     logger.info("application_starting", app_env=settings.app_env)
+    settings.log_startup_config()
+    
+    # Instrument components for tracing
+    if settings.enable_tracing:
+        instrument_fastapi(app)
+        instrument_sqlalchemy(engine)
+        instrument_redis()
+        logger.info("tracing_instrumentation_complete")
+    
     yield
     # Shutdown
     logger.info("application_shutting_down")
     await engine.dispose()
+    
+    # Shutdown tracer provider
+    if tracer_provider:
+        tracer_provider.shutdown()
+        logger.info("tracer_provider_shutdown_complete")
+    
     logger.info("application_shutdown_complete")
 
 
@@ -233,3 +261,30 @@ async def root():
         "status": "running",
         "timestamp": datetime.utcnow().isoformat()
     }
+
+
+@app.get("/metrics")
+async def metrics(request: Request):
+    """
+    Prometheus metrics endpoint.
+    
+    Exposes metrics in Prometheus format for scraping.
+    Access should be restricted to internal network only via Nginx configuration.
+    
+    Returns:
+        Response: Prometheus metrics in text format
+        
+    Requirements: 22.1
+    """
+    logger.debug(
+        "metrics_endpoint_accessed",
+        client_ip=request.client.host if request.client else "unknown"
+    )
+    
+    # Generate Prometheus metrics
+    metrics_data = generate_latest()
+    
+    return Response(
+        content=metrics_data,
+        media_type=CONTENT_TYPE_LATEST
+    )

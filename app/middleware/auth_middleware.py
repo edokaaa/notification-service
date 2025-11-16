@@ -2,6 +2,7 @@
 
 import uuid
 from typing import Callable
+import structlog
 
 from fastapi import Request, Response
 from fastapi.responses import JSONResponse
@@ -11,6 +12,9 @@ from app.services.auth_service import (
     AuthenticationError,
     auth_service,
 )
+
+
+logger = structlog.get_logger(__name__)
 
 
 class JWTAuthMiddleware(BaseHTTPMiddleware):
@@ -51,6 +55,12 @@ class JWTAuthMiddleware(BaseHTTPMiddleware):
         auth_header = request.headers.get("Authorization")
         
         if not auth_header:
+            logger.warning(
+                "authentication_failed_missing_header",
+                request_id=request_id,
+                path=request.url.path,
+                method=request.method
+            )
             return JSONResponse(
                 status_code=401,
                 content={
@@ -91,6 +101,13 @@ class JWTAuthMiddleware(BaseHTTPMiddleware):
             request.state.is_service = user_context.is_service
             
         except AuthenticationError as e:
+            logger.warning(
+                "authentication_failed",
+                request_id=request_id,
+                path=request.url.path,
+                method=request.method,
+                error=str(e)
+            )
             return JSONResponse(
                 status_code=401,
                 content={
@@ -104,6 +121,15 @@ class JWTAuthMiddleware(BaseHTTPMiddleware):
             )
         except Exception as e:
             # Catch any unexpected errors during authentication
+            logger.error(
+                "authentication_processing_error",
+                request_id=request_id,
+                path=request.url.path,
+                method=request.method,
+                error=str(e),
+                error_type=type(e).__name__,
+                exc_info=True
+            )
             return JSONResponse(
                 status_code=500,
                 content={

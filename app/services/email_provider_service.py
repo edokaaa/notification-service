@@ -11,9 +11,12 @@ import structlog
 from mailjet_rest import Client
 
 from app.config import settings
+from app.metrics import provider_requests_total
+from app.tracing import get_tracer
 
 
 logger = structlog.get_logger(__name__)
+tracer = get_tracer(__name__)
 
 
 class ProviderResponse:
@@ -142,35 +145,48 @@ class EmailProviderService:
         
         Returns:
             ProviderResponse with delivery status and provider details
+            
+        Requirements: 23.3
         """
-        # Check if email notifications are enabled
-        if not settings.enable_email_notifications:
-            logger.warning(
-                "email_notifications_disabled",
-                notification_id=str(notification_id) if notification_id else None
-            )
-            return ProviderResponse(
-                success=False,
-                error_code="FEATURE_DISABLED",
-                error_message="Email notifications are disabled",
-                should_retry=False
-            )
-        
-        # Check circuit breaker
-        if settings.enable_circuit_breaker and not self.circuit_breaker.can_attempt():
-            logger.warning(
-                "circuit_breaker_open",
-                provider="mailjet",
-                notification_id=str(notification_id) if notification_id else None
-            )
-            return ProviderResponse(
-                success=False,
-                error_code="CIRCUIT_BREAKER_OPEN",
-                error_message="Circuit breaker is open for Mailjet",
-                should_retry=True
-            )
-        
-        start_time = time.time()
+        with tracer.start_as_current_span("provider_api_call.email") as span:
+            # Set span attributes
+            span.set_attribute("provider.name", "mailjet")
+            span.set_attribute("provider.operation", "send_email")
+            if notification_id:
+                span.set_attribute("notification.id", str(notification_id))
+            if user_id:
+                span.set_attribute("notification.user_id", str(user_id))
+            
+            # Check if email notifications are enabled
+            if not settings.enable_email_notifications:
+                logger.warning(
+                    "email_notifications_disabled",
+                    notification_id=str(notification_id) if notification_id else None
+                )
+                span.set_attribute("provider.disabled", True)
+                return ProviderResponse(
+                    success=False,
+                    error_code="FEATURE_DISABLED",
+                    error_message="Email notifications are disabled",
+                    should_retry=False
+                )
+            
+            # Check circuit breaker
+            if settings.enable_circuit_breaker and not self.circuit_breaker.can_attempt():
+                logger.warning(
+                    "circuit_breaker_open",
+                    provider="mailjet",
+                    notification_id=str(notification_id) if notification_id else None
+                )
+                span.set_attribute("circuit_breaker.open", True)
+                return ProviderResponse(
+                    success=False,
+                    error_code="CIRCUIT_BREAKER_OPEN",
+                    error_message="Circuit breaker is open for Mailjet",
+                    should_retry=True
+                )
+            
+            start_time = time.time()
         
         try:
             # Prepare email data
@@ -218,9 +234,17 @@ class EmailProviderService:
                     user_id=str(user_id) if user_id else None
                 )
                 
+                # Set span attributes for success
+                span.set_attribute("provider.success", True)
+                span.set_attribute("provider.message_id", message_id or "")
+                span.set_attribute("provider.duration_ms", duration_ms)
+                
                 # Record success in circuit breaker
                 if settings.enable_circuit_breaker:
                     self.circuit_breaker.record_success()
+                
+                # Record metrics
+                provider_requests_total.labels(provider="mailjet", status="success").inc()
                 
                 return ProviderResponse(
                     success=True,
@@ -249,9 +273,18 @@ class EmailProviderService:
                     user_id=str(user_id) if user_id else None
                 )
                 
+                # Set span attributes for error
+                span.set_attribute("provider.success", False)
+                span.set_attribute("provider.error_code", error_code)
+                span.set_attribute("provider.status_code", result.status_code)
+                span.set_attribute("provider.duration_ms", duration_ms)
+                
                 # Record failure in circuit breaker for retryable errors
                 if settings.enable_circuit_breaker and should_retry:
                     self.circuit_breaker.record_failure()
+                
+                # Record metrics
+                provider_requests_total.labels(provider="mailjet", status="error").inc()
                 
                 return ProviderResponse(
                     success=False,
@@ -277,6 +310,9 @@ class EmailProviderService:
             # Record failure in circuit breaker
             if settings.enable_circuit_breaker:
                 self.circuit_breaker.record_failure()
+            
+            # Record metrics
+            provider_requests_total.labels(provider="mailjet", status="error").inc()
             
             return ProviderResponse(
                 success=False,

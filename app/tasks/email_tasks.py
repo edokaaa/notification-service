@@ -1,6 +1,7 @@
 """Celery tasks for email notification delivery with retry logic."""
 
 import asyncio
+import time
 from typing import Dict, Any, Optional
 from uuid import UUID
 from datetime import datetime, timezone
@@ -12,6 +13,7 @@ from app.services.template_service import TemplateService
 from app.config import settings
 from app.database import get_async_session
 from app.models import DeliveryLog, StatusEnum, ChannelEnum
+from app.metrics import notifications_sent_total, notifications_delivery_duration_seconds
 
 
 logger = structlog.get_logger(__name__)
@@ -257,6 +259,9 @@ def send_email_task(
         task_id=self.request.id
     )
     
+    # Track delivery duration
+    start_time = time.time()
+    
     # Create service instances
     email_service = EmailProviderService()
     
@@ -333,6 +338,11 @@ def send_email_task(
                     retry_count=attempt
                 )
             )
+            
+            # Record metrics
+            duration = time.time() - start_time
+            notifications_sent_total.labels(channel="email", status="sent").inc()
+            notifications_delivery_duration_seconds.labels(channel="email").observe(duration)
             
             logger.info(
                 "email_task_completed",
@@ -421,6 +431,9 @@ def send_email_task(
                 )
             )
             
+            # Record metrics
+            notifications_sent_total.labels(channel="email", status="failed").inc()
+            
             raise NonRetryableError(
                 f"Non-retryable error: {result.error_code} - {result.error_message}"
             )
@@ -482,6 +495,9 @@ def send_email_task(
                     retry_history=retry_history
                 )
             )
+            
+            # Record metrics
+            notifications_sent_total.labels(channel="email", status="failed").inc()
             
             raise NonRetryableError(
                 f"Max retries exceeded: {result.error_code} - {result.error_message}"

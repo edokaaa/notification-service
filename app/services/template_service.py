@@ -3,12 +3,18 @@
 import json
 from typing import Optional, Dict, Any
 from uuid import UUID
+import structlog
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from jinja2 import Template as Jinja2Template, TemplateError, Environment, Undefined
 
 from app.models import Template
 from app.redis_client import get_redis_client
+from app.tracing import get_tracer
+
+
+logger = structlog.get_logger(__name__)
+tracer = get_tracer(__name__)
 
 
 class SilentUndefined(Undefined):
@@ -88,9 +94,20 @@ class TemplateService:
         if cached_data:
             # Deserialize from JSON and reconstruct Template object
             template_dict = json.loads(cached_data)
+            logger.debug(
+                "template_cache_hit",
+                template_id=template_id,
+                channel=channel
+            )
             return self._dict_to_template(template_dict)
         
         # Cache miss - query database
+        logger.debug(
+            "template_cache_miss",
+            template_id=template_id,
+            channel=channel
+        )
+        
         query = select(Template).where(
             Template.template_id == template_id,
             Template.channel == channel,
@@ -102,6 +119,18 @@ class TemplateService:
         if template:
             # Cache the template
             await self._cache_template(template)
+            logger.info(
+                "template_fetched_from_database",
+                template_id=template_id,
+                channel=channel,
+                version=template.version
+            )
+        else:
+            logger.warning(
+                "template_not_found",
+                template_id=template_id,
+                channel=channel
+            )
         
         return template
     
@@ -209,20 +238,47 @@ class TemplateService:
         Raises:
             TemplateError: If template syntax is invalid
             
-        Requirements: 5.3, 16.1, 16.2, 16.4, 16.5
+        Requirements: 5.3, 16.1, 16.2, 16.4, 16.5, 23.3
         """
-        # Sanitize data to remove sensitive fields
-        sanitized_data = self._sanitize_template_data(data)
-        
-        # Render subject
-        subject_template = self.jinja_env.from_string(template.subject)
-        rendered_subject = subject_template.render(**sanitized_data)
-        
-        # Render body
-        body_template = self.jinja_env.from_string(template.body)
-        rendered_body = body_template.render(**sanitized_data)
-        
-        return RenderedTemplate(subject=rendered_subject, body=rendered_body)
+        with tracer.start_as_current_span("render_template") as span:
+            # Set span attributes
+            span.set_attribute("template.id", template.template_id)
+            span.set_attribute("template.channel", template.channel)
+            span.set_attribute("template.version", template.version)
+            
+            try:
+                # Sanitize data to remove sensitive fields
+                sanitized_data = self._sanitize_template_data(data)
+                
+                # Render subject
+                subject_template = self.jinja_env.from_string(template.subject)
+                rendered_subject = subject_template.render(**sanitized_data)
+                
+                # Render body
+                body_template = self.jinja_env.from_string(template.body)
+                rendered_body = body_template.render(**sanitized_data)
+                
+                logger.info(
+                    "template_rendered",
+                    template_id=template.template_id,
+                    channel=template.channel,
+                    data_keys=list(data.keys())
+                )
+                
+                span.set_attribute("template.render.success", True)
+                return RenderedTemplate(subject=rendered_subject, body=rendered_body)
+            
+            except TemplateError as e:
+                logger.error(
+                    "template_rendering_failed",
+                    template_id=template.template_id,
+                    channel=template.channel,
+                    error=str(e),
+                    error_type=type(e).__name__
+                )
+                span.set_attribute("template.render.success", False)
+                span.set_attribute("template.render.error", str(e))
+                raise
     
     def _sanitize_template_data(self, data: Dict[str, Any]) -> Dict[str, Any]:
         """Sanitize template data to remove sensitive fields.

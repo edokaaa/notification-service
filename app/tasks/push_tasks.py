@@ -1,6 +1,7 @@
 """Celery tasks for push notification delivery with retry logic."""
 
 import asyncio
+import time
 from typing import Dict, Any, Optional, List
 from uuid import UUID
 from datetime import datetime, timezone
@@ -12,6 +13,7 @@ from app.services.template_service import TemplateService
 from app.config import settings
 from app.database import get_async_session
 from app.models import DeliveryLog, StatusEnum, ChannelEnum
+from app.metrics import notifications_sent_total, notifications_delivery_duration_seconds
 
 
 logger = structlog.get_logger(__name__)
@@ -259,6 +261,9 @@ def send_push_task(
         task_id=self.request.id
     )
     
+    # Track delivery duration
+    start_time = time.time()
+    
     # Create service instances
     push_service = PushProviderService()
     
@@ -344,6 +349,11 @@ def send_push_task(
                     retry_count=attempt
                 )
             )
+            
+            # Record metrics
+            duration = time.time() - start_time
+            notifications_sent_total.labels(channel="push", status="sent").inc()
+            notifications_delivery_duration_seconds.labels(channel="push").observe(duration)
             
             logger.info(
                 "push_task_completed",
@@ -434,6 +444,9 @@ def send_push_task(
                 )
             )
             
+            # Record metrics
+            notifications_sent_total.labels(channel="push", status="failed").inc()
+            
             raise NonRetryableError(
                 f"Non-retryable error: {result.error_code} - {result.error_message}"
             )
@@ -495,6 +508,9 @@ def send_push_task(
                     retry_history=retry_history
                 )
             )
+            
+            # Record metrics
+            notifications_sent_total.labels(channel="push", status="failed").inc()
             
             raise NonRetryableError(
                 f"Max retries exceeded: {result.error_code} - {result.error_message}"

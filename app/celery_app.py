@@ -13,7 +13,8 @@ celery_app = Celery(
         "app.tasks.email_tasks",
         "app.tasks.push_tasks",
         "app.tasks.event_consumer_tasks",
-        "app.tasks.dlq_monitoring_tasks"
+        "app.tasks.dlq_monitoring_tasks",
+        "app.tasks.metrics_tasks"
     ]
 )
 
@@ -99,6 +100,14 @@ celery_app.conf.beat_schedule = {
         "schedule": crontab(hour=2, minute=0),  # Daily at 2 AM
         "options": {
             "expires": 3600.0,  # Task expires after 1 hour if not executed
+        }
+    },
+    # Update metrics every minute
+    "update-metrics": {
+        "task": "app.tasks.metrics_tasks.update_metrics",
+        "schedule": 60.0,  # 1 minute in seconds
+        "options": {
+            "expires": 50.0,  # Task expires after 50 seconds if not executed
         }
     },
 }

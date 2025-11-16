@@ -8,8 +8,12 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Optional
 from uuid import UUID
+import structlog
 
 from redis.asyncio import Redis
+
+
+logger = structlog.get_logger(__name__)
 
 
 @dataclass
@@ -67,6 +71,14 @@ class RateLimiterService:
         
         if count_10min >= self.OTP_10MIN_LIMIT:
             ttl = await self.redis.ttl(key_10min)
+            logger.warning(
+                "otp_rate_limit_exceeded",
+                user_id=user_id_str,
+                window="10min",
+                current_count=count_10min,
+                limit=self.OTP_10MIN_LIMIT,
+                retry_after=ttl if ttl > 0 else self.OTP_10MIN_WINDOW
+            )
             return RateLimitResult(
                 allowed=False,
                 retry_after=ttl if ttl > 0 else self.OTP_10MIN_WINDOW,
@@ -80,6 +92,14 @@ class RateLimiterService:
         
         if count_1hour >= self.OTP_1HOUR_LIMIT:
             ttl = await self.redis.ttl(key_1hour)
+            logger.warning(
+                "otp_rate_limit_exceeded",
+                user_id=user_id_str,
+                window="1hour",
+                current_count=count_1hour,
+                limit=self.OTP_1HOUR_LIMIT,
+                retry_after=ttl if ttl > 0 else self.OTP_1HOUR_WINDOW
+            )
             return RateLimitResult(
                 allowed=False,
                 retry_after=ttl if ttl > 0 else self.OTP_1HOUR_WINDOW,
@@ -119,6 +139,14 @@ class RateLimiterService:
         
         if count_hourly >= self.NOTIFY_HOURLY_LIMIT:
             ttl = await self.redis.ttl(key_hourly)
+            logger.warning(
+                "notification_rate_limit_exceeded",
+                user_id=user_id_str,
+                window="hourly",
+                current_count=count_hourly,
+                limit=self.NOTIFY_HOURLY_LIMIT,
+                retry_after=ttl if ttl > 0 else self.NOTIFY_HOURLY_WINDOW
+            )
             return RateLimitResult(
                 allowed=False,
                 retry_after=ttl if ttl > 0 else self.NOTIFY_HOURLY_WINDOW,
@@ -132,6 +160,14 @@ class RateLimiterService:
         
         if count_daily >= self.NOTIFY_DAILY_LIMIT:
             ttl = await self.redis.ttl(key_daily)
+            logger.warning(
+                "notification_rate_limit_exceeded",
+                user_id=user_id_str,
+                window="daily",
+                current_count=count_daily,
+                limit=self.NOTIFY_DAILY_LIMIT,
+                retry_after=ttl if ttl > 0 else self.NOTIFY_DAILY_WINDOW
+            )
             return RateLimitResult(
                 allowed=False,
                 retry_after=ttl if ttl > 0 else self.NOTIFY_DAILY_WINDOW,

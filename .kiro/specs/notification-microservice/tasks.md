@@ -386,28 +386,37 @@
   - Expose DLQ size via Prometheus gauge
   - _Requirements: 13.4, 13.5_
 
-- [-] 12. Implement structured logging
+- [x] 12. Implement structured logging
 
 
 
 
 
 
-- [ ] 12.1 Configure structlog for JSON logging
+
+
+- [x] 12.1 Configure structlog for JSON logging
+
   - Set up structlog with JSON renderer
   - Configure log levels (DEBUG, INFO, WARN, ERROR)
   - Add timestamp, level, logger, message, context fields
   - _Requirements: 21.1, 21.4, 21.5_
 
-- [ ] 12.2 Add logging to all key operations
+- [x] 12.2 Add logging to all key operations
+
   - Log notification sent/failed with context (notification_id, user_id, channel, template_id, provider, duration_ms)
   - Log event consumption with context
   - Log errors with stack trace and request_id
   - Log retry attempts and circuit breaker state changes
   - _Requirements: 21.2, 21.3, 21.4, 21.5_
 
-- [ ] 13. Implement Prometheus metrics
-- [ ] 13.1 Create metrics definitions
+- [x] 13. Implement Prometheus metrics
+
+
+
+- [x] 13.1 Create metrics definitions
+
+
   - Define notifications_sent_total counter with channel and status labels
   - Define notifications_delivery_duration_seconds histogram with channel label
   - Define provider_requests_total counter with provider and status labels
@@ -415,27 +424,36 @@
   - Define notifications_dlq_size gauge
   - _Requirements: 22.2, 22.3, 22.4, 22.5, 13.5_
 
-- [ ] 13.2 Instrument code with metrics
+- [x] 13.2 Instrument code with metrics
+
+
   - Increment notifications_sent_total on delivery
   - Record delivery duration in histogram
   - Track provider requests and response times
   - Update queue length gauges periodically
   - _Requirements: 22.2, 22.3, 22.4, 22.5_
 
-- [ ] 13.3 Create /metrics endpoint for Prometheus scraping
+- [x] 13.3 Create /metrics endpoint for Prometheus scraping
+
+
   - Expose metrics in Prometheus format
   - Restrict access to internal network only
   - _Requirements: 22.1_
 
-- [ ] 14. Implement distributed tracing
-- [ ] 14.1 Set up OpenTelemetry instrumentation
+- [-] 14. Implement distributed tracing
+
+
+- [x] 14.1 Set up OpenTelemetry instrumentation
+
+
   - Instrument FastAPI with FastAPIInstrumentor
   - Instrument SQLAlchemy with SQLAlchemyInstrumentor
   - Instrument Redis with RedisInstrumentor
   - Configure trace exporter (Jaeger or Zipkin)
   - _Requirements: 23.4, 23.5_
 
-- [ ] 14.2 Add manual spans for key operations
+- [-] 14.2 Add manual spans for key operations
+
   - Create spans for template rendering
   - Create spans for provider API calls
   - Create spans for database queries
@@ -448,6 +466,7 @@
   - _Requirements: 23.1, 23.2_
 
 - [ ] 15. Implement Celery Beat scheduled tasks
+
 - [ ] 15.1 Create cleanup task for old delivery logs
   - Delete delivery_logs older than 90 days
   - Run daily at 2 AM
@@ -464,6 +483,7 @@
   - _Requirements: 22.5_
 
 - [ ] 16. Implement feature flags
+
 - [ ] 16.1 Add feature flag configuration to Settings
   - Define ENABLE_PUSH_NOTIFICATIONS flag
   - Define ENABLE_EMAIL_NOTIFICATIONS flag
@@ -480,6 +500,7 @@
   - _Requirements: 25.1, 25.2, 25.3, 25.4, 25.5_
 
 - [ ] 17. Implement graceful shutdown
+
 - [ ] 17.1 Add signal handlers for SIGTERM
   - Stop accepting new requests on SIGTERM
   - Wait up to 30 seconds for in-flight requests to complete
@@ -489,6 +510,7 @@
   - _Requirements: 30.1, 30.2, 30.3, 30.4, 30.5_
 
 - [ ] 18. Create deployment configuration
+
 - [ ] 18.1 Create Dockerfile for containerization
   - Use python:3.11-slim base image
   - Install system dependencies (postgresql-client)
@@ -516,6 +538,7 @@
   - Configure timeouts and headers
 
 - [ ] 19. Create database backup scripts
+
 - [ ] 19.1 Create backup script for PostgreSQL
   - Use pg_dump to create compressed backups
   - Keep last 7 days of backups
@@ -526,6 +549,7 @@
   - Configure backup retention policy
 
 - [ ] 20. Create documentation
+
 - [ ] 20.1 Update README.md with setup instructions
   - Document prerequisites
   - Document installation steps

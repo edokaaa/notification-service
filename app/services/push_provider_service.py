@@ -11,6 +11,7 @@ import structlog
 from app.config import settings
 from app.services.auth_service import auth_service
 from app.redis_client import get_redis_client
+from app.metrics import provider_requests_total
 
 
 logger = structlog.get_logger(__name__)
@@ -275,6 +276,9 @@ class PushProviderService:
                     notification_id=str(notification_id) if notification_id else None
                 )
                 
+                # Record metrics
+                provider_requests_total.labels(provider="onesignal", status="success").inc()
+                
                 return ProviderResponse(
                     success=True,
                     provider_message_id=notification_id_onesignal,
@@ -303,6 +307,9 @@ class PushProviderService:
                     notification_id=str(notification_id) if notification_id else None
                 )
                 
+                # Record metrics
+                provider_requests_total.labels(provider="onesignal", status="error").inc()
+                
                 return ProviderResponse(
                     success=False,
                     provider_response=response_data,
@@ -320,6 +327,9 @@ class PushProviderService:
                 duration_ms=duration_ms,
                 notification_id=str(notification_id) if notification_id else None
             )
+            
+            # Record metrics
+            provider_requests_total.labels(provider="onesignal", status="error").inc()
             
             return ProviderResponse(
                 success=False,
@@ -339,6 +349,9 @@ class PushProviderService:
                 duration_ms=duration_ms,
                 notification_id=str(notification_id) if notification_id else None
             )
+            
+            # Record metrics
+            provider_requests_total.labels(provider="onesignal", status="error").inc()
             
             return ProviderResponse(
                 success=False,
