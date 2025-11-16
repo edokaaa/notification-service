@@ -128,7 +128,7 @@ class UserPreference(Base):
     user_id = Column(UUID(as_uuid=True), nullable=False, index=True)
     channel = Column(Enum(ChannelEnum), nullable=False)
     enabled = Column(Boolean, nullable=False, default=True)
-    metadata = Column(JSONB, default={}, server_default=text("'{}'::jsonb"))
+    preference_metadata = Column("metadata", JSONB, default={}, server_default=text("'{}'::jsonb"))
     created_at = Column(
         DateTime(timezone=True),
         nullable=False,

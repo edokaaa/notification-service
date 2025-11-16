@@ -12,9 +12,11 @@ from app.config import settings
 from app.services.auth_service import auth_service
 from app.redis_client import get_redis_client
 from app.metrics import provider_requests_total
+from app.tracing import get_tracer
 
 
 logger = structlog.get_logger(__name__)
+tracer = get_tracer(__name__)
 
 
 class DeviceToken:
@@ -92,6 +94,8 @@ class PushProviderService:
         
         Returns:
             List of active device tokens
+            
+        Requirements: 23.2
         """
         try:
             # Generate service JWT for authentication
@@ -107,11 +111,13 @@ class PushProviderService:
                 notification_id=str(notification_id) if notification_id else None
             )
             
+            # Prepare headers with trace context propagation
+            from opentelemetry.propagate import inject
+            headers = {"Authorization": f"Bearer {service_jwt}"}
+            inject(headers)  # Inject trace context into headers
+            
             async with httpx.AsyncClient(timeout=httpx.Timeout(10.0)) as client:
-                response = await client.get(
-                    url,
-                    headers={"Authorization": f"Bearer {service_jwt}"}
-                )
+                response = await client.get(url, headers=headers)
             
             if response.status_code == 200:
                 data = response.json()
@@ -193,22 +199,33 @@ class PushProviderService:
         
         Returns:
             ProviderResponse with delivery status and provider details
+            
+        Requirements: 23.3
         """
-        # Check if push notifications are enabled
-        if not settings.enable_push_notifications:
-            logger.warning(
-                "push_notifications_disabled",
-                notification_id=str(notification_id) if notification_id else None
-            )
-            return ProviderResponse(
-                success=False,
-                error_code="FEATURE_DISABLED",
-                error_message="Push notifications are disabled",
-                should_retry=False
-            )
-        
-        # Fetch device tokens
-        device_tokens = await self.fetch_device_tokens(user_id, notification_id)
+        with tracer.start_as_current_span("provider_api_call.push") as span:
+            # Set span attributes
+            span.set_attribute("provider.name", "onesignal")
+            span.set_attribute("provider.operation", "send_push")
+            span.set_attribute("notification.user_id", str(user_id))
+            if notification_id:
+                span.set_attribute("notification.id", str(notification_id))
+            
+            # Check if push notifications are enabled
+            if not settings.enable_push_notifications:
+                logger.warning(
+                    "push_notifications_disabled",
+                    notification_id=str(notification_id) if notification_id else None
+                )
+                span.set_attribute("provider.disabled", True)
+                return ProviderResponse(
+                    success=False,
+                    error_code="FEATURE_DISABLED",
+                    error_message="Push notifications are disabled",
+                    should_retry=False
+                )
+            
+            # Fetch device tokens
+            device_tokens = await self.fetch_device_tokens(user_id, notification_id)
         
         if not device_tokens:
             logger.warning(
@@ -276,6 +293,13 @@ class PushProviderService:
                     notification_id=str(notification_id) if notification_id else None
                 )
                 
+                # Set span attributes for success
+                span.set_attribute("provider.success", True)
+                span.set_attribute("provider.message_id", notification_id_onesignal or "")
+                span.set_attribute("provider.recipients", recipients)
+                span.set_attribute("provider.duration_ms", duration_ms)
+                span.set_attribute("provider.invalid_tokens_count", len(invalid_tokens))
+                
                 # Record metrics
                 provider_requests_total.labels(provider="onesignal", status="success").inc()
                 
@@ -295,6 +319,12 @@ class PushProviderService:
                 error_code, error_message, should_retry = error_info
                 
                 response_data = response.json() if response.text else {}
+                
+                # Set span attributes for error
+                span.set_attribute("provider.success", False)
+                span.set_attribute("provider.error_code", error_code)
+                span.set_attribute("provider.status_code", response.status_code)
+                span.set_attribute("provider.duration_ms", duration_ms)
                 
                 logger.error(
                     "push_send_failed",

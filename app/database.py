@@ -77,6 +77,21 @@ async def close_db() -> None:
     await engine.dispose()
 
 
+def get_async_session():
+    """
+    Context manager for async database sessions in Celery tasks.
+    
+    Returns:
+        AsyncSession context manager
+        
+    Example:
+        async with get_async_session() as session:
+            result = await session.execute(select(User))
+            await session.commit()
+    """
+    return AsyncSessionLocal()
+
+
 async def check_db_health() -> bool:
     """
     Check database connectivity for health checks.

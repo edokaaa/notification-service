@@ -440,7 +440,9 @@
   - Restrict access to internal network only
   - _Requirements: 22.1_
 
-- [-] 14. Implement distributed tracing
+- [x] 14. Implement distributed tracing
+
+
 
 
 - [x] 14.1 Set up OpenTelemetry instrumentation
@@ -452,7 +454,8 @@
   - Configure trace exporter (Jaeger or Zipkin)
   - _Requirements: 23.4, 23.5_
 
-- [-] 14.2 Add manual spans for key operations
+- [x] 14.2 Add manual spans for key operations
+
 
   - Create spans for template rendering
   - Create spans for provider API calls
@@ -460,44 +463,57 @@
   - Set span attributes (notification.id, notification.channel)
   - _Requirements: 23.3_
 
-- [ ] 14.3 Implement trace context propagation
+- [x] 14.3 Implement trace context propagation
+
+
   - Extract trace context from incoming requests (traceparent header)
   - Inject trace context into outgoing requests
   - _Requirements: 23.1, 23.2_
 
-- [ ] 15. Implement Celery Beat scheduled tasks
+- [x] 15. Implement Celery Beat scheduled tasks
 
-- [ ] 15.1 Create cleanup task for old delivery logs
+
+
+
+- [x] 15.1 Create cleanup task for old delivery logs
+
   - Delete delivery_logs older than 90 days
   - Run daily at 2 AM
   - _Requirements: 8.5_
 
-- [ ] 15.2 Create DLQ monitoring task
+- [x] 15.2 Create DLQ monitoring task
+
   - Check DLQ size every 5 minutes
   - Alert if threshold exceeded
   - _Requirements: 13.4_
 
-- [ ] 15.3 Create metrics aggregation task
+- [x] 15.3 Create metrics aggregation task
+
   - Aggregate queue lengths every minute
   - Update Prometheus gauges
   - _Requirements: 22.5_
 
-- [ ] 16. Implement feature flags
+- [x] 16. Implement feature flags
 
-- [ ] 16.1 Add feature flag configuration to Settings
+
+
+- [x] 16.1 Add feature flag configuration to Settings
+
   - Define ENABLE_PUSH_NOTIFICATIONS flag
   - Define ENABLE_EMAIL_NOTIFICATIONS flag
   - Define ENABLE_RETRY_LOGIC flag
   - Define ENABLE_CIRCUIT_BREAKER flag
   - _Requirements: 25.1, 25.2, 25.3, 25.4_
 
-- [ ] 16.2 Implement feature flag checks in code
+- [x] 16.2 Implement feature flag checks in code
+
   - Check ENABLE_PUSH_NOTIFICATIONS before sending push
   - Check ENABLE_EMAIL_NOTIFICATIONS before sending email
   - Check ENABLE_RETRY_LOGIC before retrying
   - Check ENABLE_CIRCUIT_BREAKER before circuit breaker logic
   - Log feature flag states at startup
   - _Requirements: 25.1, 25.2, 25.3, 25.4, 25.5_
+-
 
 - [ ] 17. Implement graceful shutdown
 

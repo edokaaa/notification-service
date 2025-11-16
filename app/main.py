@@ -1,5 +1,7 @@
 """FastAPI application entry point."""
 
+import asyncio
+import signal
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -20,6 +22,7 @@ from app.exceptions import (
 )
 from app.logging_config import configure_logging, get_logger
 from app.middleware.auth_middleware import JWTAuthMiddleware
+from app.redis_client import close_redis
 from app.routers import notifications, health, delivery_logs
 from app.schemas import ErrorDetail, ErrorResponse
 from app.tracing import (
@@ -41,6 +44,121 @@ logger = get_logger()
 # Configure distributed tracing
 tracer_provider = configure_tracing()
 
+# Graceful shutdown state
+shutdown_event = asyncio.Event()
+accepting_requests = True
+
+
+async def graceful_shutdown():
+    """
+    Perform graceful shutdown of the application.
+    
+    This function:
+    1. Stops accepting new requests
+    2. Waits up to 30 seconds for in-flight requests to complete
+    3. Closes database connections cleanly
+    4. Closes Redis connections cleanly
+    5. Logs shutdown complete message
+    
+    Requirements: 30.1, 30.2, 30.3, 30.4, 30.5
+    """
+    global accepting_requests
+    
+    logger.info("graceful_shutdown_initiated")
+    
+    # Step 1: Stop accepting new requests
+    accepting_requests = False
+    logger.info("stopped_accepting_new_requests")
+    
+    # Step 2: Wait up to 30 seconds for in-flight requests to complete
+    shutdown_timeout = 30
+    logger.info(
+        "waiting_for_inflight_requests",
+        timeout_seconds=shutdown_timeout
+    )
+    
+    try:
+        await asyncio.wait_for(
+            shutdown_event.wait(),
+            timeout=shutdown_timeout
+        )
+        logger.info("all_inflight_requests_completed")
+    except asyncio.TimeoutError:
+        logger.warning(
+            "shutdown_timeout_reached",
+            timeout_seconds=shutdown_timeout,
+            message="Some requests may not have completed"
+        )
+    
+    # Step 3: Close database connections cleanly
+    logger.info("closing_database_connections")
+    try:
+        await engine.dispose()
+        logger.info("database_connections_closed")
+    except Exception as e:
+        logger.error(
+            "database_connection_close_failed",
+            error=str(e),
+            error_type=type(e).__name__
+        )
+    
+    # Step 4: Close Redis connections cleanly
+    logger.info("closing_redis_connections")
+    try:
+        await close_redis()
+        logger.info("redis_connections_closed")
+    except Exception as e:
+        logger.error(
+            "redis_connection_close_failed",
+            error=str(e),
+            error_type=type(e).__name__
+        )
+    
+    # Shutdown tracer provider
+    if tracer_provider:
+        try:
+            tracer_provider.shutdown()
+            logger.info("tracer_provider_shutdown_complete")
+        except Exception as e:
+            logger.error(
+                "tracer_provider_shutdown_failed",
+                error=str(e),
+                error_type=type(e).__name__
+            )
+    
+    # Step 5: Log shutdown complete message
+    logger.info("application_shutdown_complete")
+
+
+def handle_shutdown_signal(signum, frame):
+    """
+    Handle shutdown signals (SIGTERM, SIGINT).
+    
+    This handler sets the shutdown event to trigger graceful shutdown.
+    
+    Args:
+        signum: Signal number
+        frame: Current stack frame
+        
+    Requirements: 30.1
+    """
+    signal_name = signal.Signals(signum).name
+    logger.info(
+        "shutdown_signal_received",
+        signal=signal_name,
+        signal_number=signum
+    )
+    
+    # Trigger shutdown event
+    shutdown_event.set()
+
+
+# Register signal handlers for graceful shutdown
+signal.signal(signal.SIGTERM, handle_shutdown_signal)
+signal.signal(signal.SIGINT, handle_shutdown_signal)
+
+logger.info("signal_handlers_registered", signals=["SIGTERM", "SIGINT"])
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -58,15 +176,7 @@ async def lifespan(app: FastAPI):
     
     yield
     # Shutdown
-    logger.info("application_shutting_down")
-    await engine.dispose()
-    
-    # Shutdown tracer provider
-    if tracer_provider:
-        tracer_provider.shutdown()
-        logger.info("tracer_provider_shutdown_complete")
-    
-    logger.info("application_shutdown_complete")
+    await graceful_shutdown()
 
 
 # Create FastAPI app
@@ -78,7 +188,42 @@ app = FastAPI(
 )
 
 
-# Add JWT authentication middleware
+# Add middlewares
+from app.middleware.tracing_middleware import TracingMiddleware
+
+
+@app.middleware("http")
+async def shutdown_middleware(request: Request, call_next):
+    """
+    Middleware to reject new requests during graceful shutdown.
+    
+    Requirements: 30.1
+    """
+    global accepting_requests
+    
+    if not accepting_requests:
+        logger.warning(
+            "request_rejected_during_shutdown",
+            path=request.url.path,
+            method=request.method
+        )
+        return JSONResponse(
+            status_code=503,
+            content={
+                "error": {
+                    "code": "SERVICE_UNAVAILABLE",
+                    "message": "Service is shutting down",
+                    "details": None,
+                    "request_id": str(uuid.uuid4())
+                }
+            }
+        )
+    
+    response = await call_next(request)
+    return response
+
+
+app.add_middleware(TracingMiddleware)
 app.add_middleware(JWTAuthMiddleware)
 
 

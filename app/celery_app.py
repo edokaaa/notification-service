@@ -14,7 +14,8 @@ celery_app = Celery(
         "app.tasks.push_tasks",
         "app.tasks.event_consumer_tasks",
         "app.tasks.dlq_monitoring_tasks",
-        "app.tasks.metrics_tasks"
+        "app.tasks.metrics_tasks",
+        "app.tasks.cleanup_tasks"
     ]
 )
 
@@ -97,6 +98,14 @@ celery_app.conf.beat_schedule = {
     # Clean up old DLQ messages daily at 2 AM
     "cleanup-old-dlq-messages": {
         "task": "app.tasks.dlq_monitoring_tasks.cleanup_old_dlq_messages",
+        "schedule": crontab(hour=2, minute=0),  # Daily at 2 AM
+        "options": {
+            "expires": 3600.0,  # Task expires after 1 hour if not executed
+        }
+    },
+    # Clean up old delivery logs daily at 2 AM
+    "cleanup-old-delivery-logs": {
+        "task": "app.tasks.cleanup_tasks.cleanup_old_delivery_logs",
         "schedule": crontab(hour=2, minute=0),  # Daily at 2 AM
         "options": {
             "expires": 3600.0,  # Task expires after 1 hour if not executed
