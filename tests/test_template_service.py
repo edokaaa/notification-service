@@ -28,8 +28,8 @@ class TestTemplateRendering:
         template.id = uuid4()
         template.template_id = "welcome_email"
         template.channel = "email"
-        template.subject = "Welcome {name}!"
-        template.body = "Hello {name}, your verification code is {code}."
+        template.subject = "Welcome {{name}}!"
+        template.body = "Hello {{name}}, your verification code is {{code}}."
         template.metadata = {}
         template.version = 1
         template.is_active = True
@@ -105,7 +105,7 @@ class TestTemplateRendering:
         }
         
         # Create template with sensitive field
-        sample_template.body = "Hello {name}, code: {code}, password: {password}, key: {api_key}"
+        sample_template.body = "Hello {{name}}, code: {{code}}, password: {{password}}, key: {{api_key}}"
         
         result = template_service.render_template(sample_template, data)
         
@@ -129,7 +129,7 @@ class TestTemplateRendering:
         }
         
         # Create template with nested field
-        sample_template.body = "Hello {name}, email: {user.email}, password: {user.password}"
+        sample_template.body = "Hello {{name}}, email: {{user.email}}, password: {{user.password}}"
         
         result = template_service.render_template(sample_template, data)
         
@@ -206,7 +206,7 @@ class TestTemplateRendering:
         template.template_id = "trip_update"
         template.channel = "push"
         template.subject = "Trip Update"
-        template.body = "Your trip to {destination} has started."
+        template.body = "Your trip to {{destination}} has started."
         template.metadata = {}
         template.version = 1
         template.is_active = True
@@ -227,8 +227,8 @@ class TestTemplateRendering:
         template.id = uuid4()
         template.template_id = "receipt"
         template.channel = "email"
-        template.subject = "Receipt #{order_id}"
-        template.body = "Total: ${amount}"
+        template.subject = "Receipt #{{order_id}}"
+        template.body = "Total: ${{amount}}"
         template.metadata = {}
         template.version = 1
         template.is_active = True
