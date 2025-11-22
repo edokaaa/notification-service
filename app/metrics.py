@@ -1,38 +1,18 @@
 """
 Prometheus metrics definitions for the Notification Service.
+Uses the metrics registry system for test isolation.
 """
-from prometheus_client import Counter, Histogram, Gauge
-
-# Notification delivery metrics
-notifications_sent_total = Counter(
-    'notifications_sent_total',
-    'Total notifications sent',
-    ['channel', 'status']
+from app.metrics_registry import (
+    get_notifications_sent_total,
+    get_notifications_delivery_duration_seconds,
+    get_provider_requests_total,
+    get_celery_queue_length,
+    get_notifications_dlq_size
 )
 
-notifications_delivery_duration_seconds = Histogram(
-    'notifications_delivery_duration_seconds',
-    'Notification delivery duration in seconds',
-    ['channel'],
-    buckets=[0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0]
-)
-
-# Provider metrics
-provider_requests_total = Counter(
-    'provider_requests_total',
-    'Total provider API requests',
-    ['provider', 'status']
-)
-
-# Celery queue metrics
-celery_queue_length = Gauge(
-    'celery_queue_length',
-    'Number of tasks in Celery queue',
-    ['queue']
-)
-
-# DLQ metrics
-notifications_dlq_size = Gauge(
-    'notifications_dlq_size',
-    'Number of messages in Dead Letter Queue'
-)
+# Backward compatibility - these will use the appropriate registry
+notifications_sent_total = get_notifications_sent_total()
+notifications_delivery_duration_seconds = get_notifications_delivery_duration_seconds()
+provider_requests_total = get_provider_requests_total()
+celery_queue_length = get_celery_queue_length()
+notifications_dlq_size = get_notifications_dlq_size()

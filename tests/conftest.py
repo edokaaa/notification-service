@@ -2,11 +2,33 @@
 Pytest configuration and shared fixtures for tests.
 """
 
+import os
 import pytest
 import pytest_asyncio
 from redis.asyncio import Redis
+from prometheus_client import CollectorRegistry
 
 from app.config import settings
+from app.metrics_registry import reset_metrics_registry, MetricsRegistry
+
+
+# Set testing environment variable
+os.environ['TESTING'] = '1'
+
+
+@pytest.fixture(autouse=True)
+def reset_metrics():
+    """Reset metrics registry before each test to avoid collisions."""
+    reset_metrics_registry()
+    yield
+    reset_metrics_registry()
+
+
+@pytest.fixture
+def test_metrics_registry():
+    """Provide a clean metrics registry for testing."""
+    registry = CollectorRegistry()
+    return MetricsRegistry(registry=registry)
 
 
 @pytest_asyncio.fixture

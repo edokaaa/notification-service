@@ -6,7 +6,7 @@ from uuid import UUID
 import structlog
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
-from jinja2 import Template as Jinja2Template, TemplateError, Environment, Undefined
+from jinja2 import Template as Jinja2Template, TemplateError, Environment, StrictUndefined
 
 from app.models import Template
 from app.redis_client import get_redis_client
@@ -17,24 +17,14 @@ logger = structlog.get_logger(__name__)
 tracer = get_tracer(__name__)
 
 
-class SilentUndefined(Undefined):
+class SilentUndefined(StrictUndefined):
     """Custom Jinja2 undefined class that renders missing variables as empty strings."""
-    
-    def _fail_with_undefined_error(self, *args, **kwargs):
-        """Override to prevent errors on undefined variables."""
-        return ""
-    
-    __add__ = __radd__ = __mul__ = __rmul__ = __div__ = __rdiv__ = \
-    __truediv__ = __rtruediv__ = __floordiv__ = __rfloordiv__ = \
-    __mod__ = __rmod__ = __pos__ = __neg__ = __call__ = \
-    __getitem__ = __lt__ = __le__ = __gt__ = __ge__ = __int__ = \
-    __float__ = __complex__ = __pow__ = __rpow__ = _fail_with_undefined_error
     
     def __str__(self):
         """Return empty string for undefined variables."""
         return ""
     
-    def __repr__(self):
+    def __unicode__(self):
         """Return empty string for undefined variables."""
         return ""
 
@@ -250,13 +240,11 @@ class TemplateService:
                 # Sanitize data to remove sensitive fields
                 sanitized_data = self._sanitize_template_data(data)
                 
-                # Render subject
-                subject_template = self.jinja_env.from_string(template.subject)
-                rendered_subject = subject_template.render(**sanitized_data)
+                # Render subject with error handling for undefined variables
+                rendered_subject = self._safe_render(template.subject, sanitized_data)
                 
-                # Render body
-                body_template = self.jinja_env.from_string(template.body)
-                rendered_body = body_template.render(**sanitized_data)
+                # Render body with error handling for undefined variables
+                rendered_body = self._safe_render(template.body, sanitized_data)
                 
                 logger.info(
                     "template_rendered",
@@ -279,6 +267,26 @@ class TemplateService:
                 span.set_attribute("template.render.success", False)
                 span.set_attribute("template.render.error", str(e))
                 raise
+    
+    def _safe_render(self, template_string: str, data: Dict[str, Any]) -> str:
+        """Safely render a template string with undefined variable handling.
+        
+        Args:
+            template_string: The template string to render
+            data: Dictionary of variables for substitution
+            
+        Returns:
+            Rendered string with undefined variables as empty strings
+        """
+        try:
+            # Try with strict undefined first to catch real template errors
+            strict_env = Environment(undefined=StrictUndefined)
+            template = strict_env.from_string(template_string)
+            return template.render(**data)
+        except Exception:
+            # If there are undefined variables, use silent undefined
+            template = self.jinja_env.from_string(template_string)
+            return template.render(**data)
     
     def _sanitize_template_data(self, data: Dict[str, Any]) -> Dict[str, Any]:
         """Sanitize template data to remove sensitive fields.

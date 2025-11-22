@@ -13,7 +13,7 @@ from app.services.template_service import TemplateService
 from app.config import settings
 from app.database import get_async_session
 from app.models import DeliveryLog, StatusEnum, ChannelEnum
-from app.metrics import notifications_sent_total, notifications_delivery_duration_seconds
+from app.metrics_registry import get_metrics_registry
 
 
 logger = structlog.get_logger(__name__)
@@ -341,8 +341,8 @@ def send_email_task(
             
             # Record metrics
             duration = time.time() - start_time
-            notifications_sent_total.labels(channel="email", status="sent").inc()
-            notifications_delivery_duration_seconds.labels(channel="email").observe(duration)
+            get_metrics_registry().notifications_sent_total.labels(channel="email", status="sent").inc()
+            get_metrics_registry().notifications_delivery_duration_seconds.labels(channel="email").observe(duration)
             
             logger.info(
                 "email_task_completed",
@@ -432,7 +432,7 @@ def send_email_task(
             )
             
             # Record metrics
-            notifications_sent_total.labels(channel="email", status="failed").inc()
+            get_metrics_registry().notifications_sent_total.labels(channel="email", status="failed").inc()
             
             raise NonRetryableError(
                 f"Non-retryable error: {result.error_code} - {result.error_message}"
@@ -497,7 +497,7 @@ def send_email_task(
             )
             
             # Record metrics
-            notifications_sent_total.labels(channel="email", status="failed").inc()
+            get_metrics_registry().notifications_sent_total.labels(channel="email", status="failed").inc()
             
             raise NonRetryableError(
                 f"Max retries exceeded: {result.error_code} - {result.error_message}"

@@ -227,9 +227,9 @@ class Settings(BaseSettings):
     @classmethod
     def validate_database_url(cls, v: str) -> str:
         """Validate database URL format."""
-        if not v.startswith(("postgresql://", "postgresql+asyncpg://")):
+        if not v.startswith(("postgresql://", "postgresql+asyncpg://", "postgresql+psycopg://")):
             raise ValueError(
-                "database_url must start with 'postgresql://' or 'postgresql+asyncpg://'"
+                "database_url must start with 'postgresql://', 'postgresql+asyncpg://', or 'postgresql+psycopg://'"
             )
         return v
     

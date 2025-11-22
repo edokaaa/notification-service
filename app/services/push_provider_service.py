@@ -11,7 +11,7 @@ import structlog
 from app.config import settings
 from app.services.auth_service import auth_service
 from app.redis_client import get_redis_client
-from app.metrics import provider_requests_total
+from app.metrics_registry import get_metrics_registry
 from app.tracing import get_tracer
 
 
@@ -301,7 +301,7 @@ class PushProviderService:
                 span.set_attribute("provider.invalid_tokens_count", len(invalid_tokens))
                 
                 # Record metrics
-                provider_requests_total.labels(provider="onesignal", status="success").inc()
+                get_metrics_registry().provider_requests_total.labels(provider="onesignal", status="success").inc()
                 
                 return ProviderResponse(
                     success=True,
@@ -338,7 +338,7 @@ class PushProviderService:
                 )
                 
                 # Record metrics
-                provider_requests_total.labels(provider="onesignal", status="error").inc()
+                get_metrics_registry().provider_requests_total.labels(provider="onesignal", status="error").inc()
                 
                 return ProviderResponse(
                     success=False,
@@ -359,7 +359,7 @@ class PushProviderService:
             )
             
             # Record metrics
-            provider_requests_total.labels(provider="onesignal", status="error").inc()
+            get_metrics_registry().provider_requests_total.labels(provider="onesignal", status="error").inc()
             
             return ProviderResponse(
                 success=False,
@@ -381,7 +381,7 @@ class PushProviderService:
             )
             
             # Record metrics
-            provider_requests_total.labels(provider="onesignal", status="error").inc()
+            get_metrics_registry().provider_requests_total.labels(provider="onesignal", status="error").inc()
             
             return ProviderResponse(
                 success=False,

@@ -5,7 +5,7 @@ import structlog
 
 from app.celery_app import celery_app
 from app.services.dlq_service import DLQService
-from app.metrics import celery_queue_length, notifications_dlq_size
+from app.metrics_registry import get_metrics_registry
 
 
 logger = structlog.get_logger(__name__)
@@ -30,7 +30,7 @@ def update_metrics() -> None:
         # Update DLQ size metric
         dlq_service = DLQService()
         dlq_size = asyncio.run(dlq_service.get_dlq_size())
-        notifications_dlq_size.set(dlq_size)
+        get_metrics_registry().notifications_dlq_size.set(dlq_size)
         
         logger.debug(
             "dlq_size_metric_updated",
@@ -61,7 +61,7 @@ def update_metrics() -> None:
                         queue_key = queue_name if queue_name != 'celery' else 'celery'
                         queue_length = asyncio.run(redis_client.llen(queue_key))
                         
-                        celery_queue_length.labels(queue=queue_name).set(queue_length)
+                        get_metrics_registry().celery_queue_length.labels(queue=queue_name).set(queue_length)
                         
                         logger.debug(
                             "queue_length_metric_updated",

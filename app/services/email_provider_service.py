@@ -11,7 +11,7 @@ import structlog
 from mailjet_rest import Client
 
 from app.config import settings
-from app.metrics import provider_requests_total
+from app.metrics_registry import get_metrics_registry
 from app.tracing import get_tracer
 
 
@@ -244,7 +244,7 @@ class EmailProviderService:
                     self.circuit_breaker.record_success()
                 
                 # Record metrics
-                provider_requests_total.labels(provider="mailjet", status="success").inc()
+                get_metrics_registry().provider_requests_total.labels(provider="mailjet", status="success").inc()
                 
                 return ProviderResponse(
                     success=True,
@@ -284,7 +284,7 @@ class EmailProviderService:
                     self.circuit_breaker.record_failure()
                 
                 # Record metrics
-                provider_requests_total.labels(provider="mailjet", status="error").inc()
+                get_metrics_registry().provider_requests_total.labels(provider="mailjet", status="error").inc()
                 
                 return ProviderResponse(
                     success=False,
@@ -312,7 +312,7 @@ class EmailProviderService:
                 self.circuit_breaker.record_failure()
             
             # Record metrics
-            provider_requests_total.labels(provider="mailjet", status="error").inc()
+            get_metrics_registry().provider_requests_total.labels(provider="mailjet", status="error").inc()
             
             return ProviderResponse(
                 success=False,
