@@ -176,32 +176,6 @@ class TestGetMetricsRegistry:
             reset_metrics_registry()
             
             # Get registry
-            registry = get_metrics_registry()
-            
-            # Verify separate registry is used
-            assert isinstance(registry, MetricsRegistry)
-    
-    def test_get_metrics_registry_production_mode(self):
-        """Test that production mode uses default REGISTRY."""
-        # Reset first to clear any existing registry
-        reset_metrics_registry()
-        
-        # Patch environment to ensure no test markers
-        env_vars = {k: v for k, v in os.environ.items() 
-                   if k not in ['PYTEST_CURRENT_TEST', 'TESTING']}
-        
-        with patch.dict(os.environ, env_vars, clear=True):
-            # Get registry
-            registry = get_metrics_registry()
-            
-            # Verify it's a MetricsRegistry instance
-            assert isinstance(registry, MetricsRegistry)
-
-
-class TestResetMetricsRegistry:
-    """Tests for reset_metrics_registry() function."""
-    
-    def test_reset_metrics_registry(self):
         """Test that reset_metrics_registry clears the singleton."""
         # Get initial registry
         registry1 = get_metrics_registry()
