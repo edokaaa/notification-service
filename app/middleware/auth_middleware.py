@@ -22,7 +22,9 @@ class JWTAuthMiddleware(BaseHTTPMiddleware):
     
     # Paths that don't require authentication
     EXCLUDED_PATHS = {
+        "/",
         "/health",
+        "/metrics",
         "/docs",
         "/redoc",
         "/openapi.json",

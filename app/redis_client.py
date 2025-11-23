@@ -23,15 +23,23 @@ class RedisClient:
             Redis: Async Redis client instance
         """
         if self._client is None:
+            # Build connection parameters based on TLS setting
+            connection_params = {
+                "encoding": "utf-8",
+                "decode_responses": True,
+                "socket_connect_timeout": 5,
+                "socket_keepalive": True,
+                "health_check_interval": 30,
+            }
+            
+            # Only add SSL parameters if TLS is enabled
+            if settings.redis_tls:
+                connection_params["ssl"] = True
+                connection_params["ssl_cert_reqs"] = "required"
+            
             self._client = await redis.from_url(
                 settings.redis_url,
-                encoding="utf-8",
-                decode_responses=True,
-                ssl=settings.redis_tls,
-                ssl_cert_reqs="required" if settings.redis_tls else None,
-                socket_connect_timeout=5,
-                socket_keepalive=True,
-                health_check_interval=30,
+                **connection_params
             )
         return self._client
     

@@ -15,6 +15,7 @@ services:
       - MAILJET_API_KEY=${MAILJET_API_KEY:-your_mailjet_api_key}
       - MAILJET_SECRET_KEY=${MAILJET_SECRET_KEY:-your_mailjet_secret_key}
       - ONESIGNAL_API_KEY=${ONESIGNAL_API_KEY:-your_onesignal_api_key}
+      - ONESIGNAL_APP_ID=${ONESIGNAL_APP_ID:-your_onesignal_app_id}
       - USER_MANAGEMENT_SERVICE_URL=http://user-service:8001
     depends_on:
       - db
@@ -35,6 +36,7 @@ services:
       - MAILJET_API_KEY=${MAILJET_API_KEY:-your_mailjet_api_key}
       - MAILJET_SECRET_KEY=${MAILJET_SECRET_KEY:-your_mailjet_secret_key}
       - ONESIGNAL_API_KEY=${ONESIGNAL_API_KEY:-your_onesignal_api_key}
+      - ONESIGNAL_APP_ID=${ONESIGNAL_APP_ID:-your_onesignal_app_id}
       - USER_MANAGEMENT_SERVICE_URL=http://user-service:8001
     depends_on:
       - db
@@ -55,6 +57,7 @@ services:
       - MAILJET_API_KEY=${MAILJET_API_KEY:-your_mailjet_api_key}
       - MAILJET_SECRET_KEY=${MAILJET_SECRET_KEY:-your_mailjet_secret_key}
       - ONESIGNAL_API_KEY=${ONESIGNAL_API_KEY:-your_onesignal_api_key}
+      - ONESIGNAL_APP_ID=${ONESIGNAL_APP_ID:-your_onesignal_app_id}
     depends_on:
       - db
       - redis
