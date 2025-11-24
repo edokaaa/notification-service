@@ -22,7 +22,7 @@ A centralized notification delivery system for a ride-hailing platform. Handles 
 - **Database**: PostgreSQL 15 with asyncpg
 - **Cache/Broker**: Redis
 - **Migrations**: Alembic
-- **Authentication**: JWT
+- **Authentication**: Direct microservice communication
 - **Logging**: structlog (JSON format)
 - **Monitoring**: Prometheus + OpenTelemetry (Jaeger)
 - **Email Provider**: Mailjet
@@ -49,7 +49,7 @@ A centralized notification delivery system for a ride-hailing platform. Handles 
   
 - **User Management Service**: For device token retrieval
   - Must expose `/api/users/{user_id}/devices` endpoint
-  - Must accept service-to-service JWT authentication
+  - Direct microservice communication (no authentication required)
 
 ## Installation
 
@@ -140,9 +140,7 @@ APP_ENV=development
 DATABASE_URL=postgresql+asyncpg://postgres:your_password@localhost:5432/notifications
 REDIS_URL=redis://localhost:6379/0
 
-# JWT Authentication
-JWT_SECRET=your-secret-key-min-32-chars
-JWT_ALGORITHM=HS256
+
 
 # Mailjet Configuration
 MAILJET_API_KEY=your_mailjet_api_key
@@ -272,9 +270,6 @@ celery -A app.celery_app flower --port=5555
 **Send a test notification:**
 
 ```bash
-# Get a JWT token first (from your auth service)
-export TOKEN="your-jwt-token"
-
 # Send email notification
 curl -X POST http://localhost:8000/notify \
   -H "Authorization: Bearer $TOKEN" \
@@ -423,13 +418,7 @@ All configuration is managed through environment variables. See `.env.example` f
 | `REDIS_URL` | Yes | - | Redis connection string |
 | `REDIS_USE_TLS` | No | `false` | Enable TLS for Redis connection |
 
-### Authentication
 
-| Variable | Required | Default | Description |
-|----------|----------|---------|-------------|
-| `JWT_SECRET` | Yes | - | Secret key for JWT validation (min 32 chars) |
-| `JWT_ALGORITHM` | No | `HS256` | JWT signing algorithm |
-| `JWT_EXPIRATION_MINUTES` | No | `60` | JWT token expiration time |
 
 ### Provider Configuration
 

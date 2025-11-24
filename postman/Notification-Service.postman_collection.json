@@ -5,27 +5,14 @@
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     "version": "1.0.0"
   },
-  "auth": {
-    "type": "bearer",
-    "bearer": [
-      {
-        "key": "token",
-        "value": "{{jwt_token}}",
-        "type": "string"
-      }
-    ]
-  },
+
   "variable": [
     {
       "key": "base_url",
       "value": "http://localhost:8000",
       "type": "string"
     },
-    {
-      "key": "jwt_token",
-      "value": "",
-      "type": "string"
-    },
+
     {
       "key": "user_id",
       "value": "550e8400-e29b-41d4-a716-446655440000",
@@ -569,10 +556,7 @@
       "script": {
         "type": "text/javascript",
         "exec": [
-          "// Pre-request script to check if JWT token is set",
-          "if (!pm.collectionVariables.get('jwt_token')) {",
-          "    console.warn('JWT token is not set. Please set the jwt_token collection variable.');",
-          "}"
+// Direct microservice communication - no authentication required
         ]
       }
     },
