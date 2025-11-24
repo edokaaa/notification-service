@@ -21,7 +21,7 @@ from app.exceptions import (
     NotificationServiceError,
 )
 from app.logging_config import configure_logging, get_logger
-from app.middleware.auth_middleware import JWTAuthMiddleware
+
 from app.redis_client import close_redis
 from app.routers import notifications, health, delivery_logs
 from app.schemas import ErrorDetail, ErrorResponse
@@ -224,7 +224,6 @@ async def shutdown_middleware(request: Request, call_next):
 
 
 app.add_middleware(TracingMiddleware)
-app.add_middleware(JWTAuthMiddleware)
 
 
 # Exception handlers

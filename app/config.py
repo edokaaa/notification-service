@@ -62,15 +62,7 @@ class Settings(BaseSettings):
         description="OneSignal app ID"
     )
     
-    # Authentication
-    jwt_secret: str = Field(
-        ...,
-        description="JWT secret key for token validation"
-    )
-    jwt_algorithm: str = Field(
-        default="HS256",
-        description="JWT signing algorithm"
-    )
+
     
     # User Management Service
     user_service_url: str = Field(
