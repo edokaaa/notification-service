@@ -9,7 +9,7 @@ import httpx
 import structlog
 
 from app.config import settings
-from app.services.auth_service import auth_service
+
 from app.redis_client import get_redis_client
 from app.metrics_registry import get_metrics_registry
 from app.tracing import get_tracer
@@ -98,9 +98,6 @@ class PushProviderService:
         Requirements: 23.2
         """
         try:
-            # Generate service JWT for authentication
-            service_jwt = auth_service.generate_service_jwt()
-            
             # Make request to User Management Service
             url = f"{self.user_service_url}/api/users/{user_id}/devices"
             
@@ -113,7 +110,7 @@ class PushProviderService:
             
             # Prepare headers with trace context propagation
             from opentelemetry.propagate import inject
-            headers = {"Authorization": f"Bearer {service_jwt}"}
+            headers = {}
             inject(headers)  # Inject trace context into headers
             
             async with httpx.AsyncClient(timeout=httpx.Timeout(10.0)) as client:
@@ -448,8 +445,7 @@ class PushProviderService:
             notification_id: Optional notification ID for logging
         """
         try:
-            # Generate service JWT for authentication
-            service_jwt = auth_service.generate_service_jwt()
+
             
             # Make DELETE request to User Management Service
             url = f"{self.user_service_url}/api/users/{user_id}/devices/{token}"

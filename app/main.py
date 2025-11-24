@@ -13,8 +13,6 @@ from fastapi.responses import JSONResponse
 from app.config import settings
 from app.database import engine
 from app.exceptions import (
-    AuthenticationError,
-    AuthorizationError,
     ChannelDisabledError,
     RateLimitExceededError,
     TemplateNotFoundError,
@@ -272,40 +270,7 @@ async def rate_limit_exception_handler(request: Request, exc: RateLimitExceededE
     )
 
 
-@app.exception_handler(AuthenticationError)
-async def authentication_exception_handler(request: Request, exc: AuthenticationError):
-    """Handle authentication errors."""
-    request_id = getattr(request.state, "request_id", uuid.uuid4())
-    
-    return JSONResponse(
-        status_code=401,
-        content={
-            "error": {
-                "code": exc.code,
-                "message": exc.message,
-                "details": None,
-                "request_id": str(request_id)
-            }
-        }
-    )
 
-
-@app.exception_handler(AuthorizationError)
-async def authorization_exception_handler(request: Request, exc: AuthorizationError):
-    """Handle authorization errors."""
-    request_id = getattr(request.state, "request_id", uuid.uuid4())
-    
-    return JSONResponse(
-        status_code=403,
-        content={
-            "error": {
-                "code": exc.code,
-                "message": exc.message,
-                "details": None,
-                "request_id": str(request_id)
-            }
-        }
-    )
 
 
 @app.exception_handler(ChannelDisabledError)

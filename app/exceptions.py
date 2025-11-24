@@ -32,18 +32,7 @@ class TemplateNotFoundError(NotificationServiceError):
         super().__init__(message, code="TEMPLATE_NOT_FOUND")
 
 
-class AuthenticationError(NotificationServiceError):
-    """Raised when authentication fails."""
-    
-    def __init__(self, message: str):
-        super().__init__(message, code="INVALID_TOKEN")
 
-
-class AuthorizationError(NotificationServiceError):
-    """Raised when authorization fails."""
-    
-    def __init__(self, message: str):
-        super().__init__(message, code="FORBIDDEN")
 
 
 class ProviderError(NotificationServiceError):

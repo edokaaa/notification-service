@@ -10,10 +10,8 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.exceptions import AuthorizationError
 from app.models import DeliveryLog as DeliveryLogModel
 from app.schemas import DeliveryLog, DeliveryLogsResponse
-from app.services.auth_service import auth_service
 
 
 logger = structlog.get_logger(__name__)
@@ -35,20 +33,12 @@ async def get_delivery_logs(
     """
     Get delivery logs for a specific user.
     
-    - Validates JWT and extracts user context
-    - Checks authorization (user can only query own logs unless admin)
     - Applies query filters (channel, status, from_date, to_date)
     - Implements pagination with limit and offset
     - Returns logs ordered by created_at descending with total count
-    """
-    # Extract user context from request state (set by auth middleware)
-    user_context = request.state.user_context
     
-    # Check authorization
-    try:
-        auth_service.check_authorization(user_context, user_id)
-    except AuthorizationError as e:
-        raise AuthorizationError(str(e))
+    Note: Direct microservice communication - no authentication required
+    """
     
     # Build query with filters
     query = select(DeliveryLogModel).where(DeliveryLogModel.user_id == user_id)
@@ -99,7 +89,6 @@ async def get_delivery_logs(
     logger.info(
         "delivery_logs_retrieved",
         user_id=str(user_id),
-        requesting_user_id=str(user_context.user_id),
         total=total,
         returned=len(log_responses),
         filters={
