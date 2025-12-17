@@ -23,15 +23,15 @@ from app.database import Base
 
 class ChannelEnum(str, enum.Enum):
     """Notification channel types."""
-    EMAIL = "email"
-    PUSH = "push"
+    email = "email"
+    push = "push"
 
 
 class StatusEnum(str, enum.Enum):
     """Delivery status types."""
-    SENT = "sent"
-    FAILED = "failed"
-    PENDING = "pending"
+    sent = "sent"
+    failted = "failed"
+    pending = "pending"
 
 
 class Template(Base):
@@ -46,7 +46,12 @@ class Template(Base):
         server_default=text("gen_random_uuid()")
     )
     template_id = Column(String(255), nullable=False, index=True)
-    channel = Column(Enum(ChannelEnum), nullable=False)
+    channel = Column(
+        Enum(
+            ChannelEnum,
+            name="channelenum",
+            create_type=False
+        ), nullable=False)
     subject = Column(Text, nullable=False)
     body = Column(Text, nullable=False)
     template_metadata = Column("metadata", JSONB, default={}, server_default=text("'{}'::jsonb"))
@@ -91,10 +96,20 @@ class DeliveryLog(Base):
     )
     user_id = Column(UUID(as_uuid=True), nullable=False, index=True)
     template_id = Column(String(255), nullable=False, index=True)
-    channel = Column(Enum(ChannelEnum), nullable=False)
+    channel = Column(
+        Enum(
+            ChannelEnum,
+            name="channelenum",
+            create_type=False
+        ), nullable=False)
     provider = Column(String(100), nullable=False)
     device_token = Column(String(255), nullable=True)
-    status = Column(Enum(StatusEnum), nullable=False, index=True)
+    status = Column(
+        Enum(
+            StatusEnum,
+            name="statusenum",
+            create_type=False
+        ), nullable=False, index=True)
     provider_message_id = Column(String(255), nullable=True)
     provider_response = Column(JSONB, nullable=True)
     sent_at = Column(DateTime(timezone=True), nullable=True)
@@ -126,7 +141,12 @@ class UserPreference(Base):
         server_default=text("gen_random_uuid()")
     )
     user_id = Column(UUID(as_uuid=True), nullable=False, index=True)
-    channel = Column(Enum(ChannelEnum), nullable=False)
+    channel = Column(
+        Enum(
+            ChannelEnum,
+            name="channelenum",
+            create_type=False
+        ), nullable=False)
     enabled = Column(Boolean, nullable=False, default=True)
     preference_metadata = Column("metadata", JSONB, default={}, server_default=text("'{}'::jsonb"))
     created_at = Column(

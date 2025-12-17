@@ -22,10 +22,10 @@ def upgrade() -> None:
     """Create initial database schema."""
     
     # Create enum types
-    channel_enum = postgresql.ENUM('email', 'push', name='channelenum', create_type=True)
+    channel_enum = postgresql.ENUM('email', 'push', name='channelenum', create_type=False)
     channel_enum.create(op.get_bind(), checkfirst=True)
-    
-    status_enum = postgresql.ENUM('sent', 'failed', 'pending', name='statusenum', create_type=True)
+
+    status_enum = postgresql.ENUM('sent', 'failed', 'pending', name='statusenum', create_type=False)
     status_enum.create(op.get_bind(), checkfirst=True)
     
     # Create templates table
