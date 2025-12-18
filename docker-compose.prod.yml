@@ -1,15 +1,35 @@
 version: '3.8'
 
 services:
-  user-mgmt:
+  api:
     image: ghcr.io/edokaaa/rmc-notifications-ghcr:latest
-    container_name: notifications
+    container_name: notifications-api
     ports:
       - "8003:8003"
     env_file:
       - .env
     networks:
       - rmc-network
+    restart: unless-stopped
+
+  worker:
+    image: ghcr.io/edokaaa/rmc-notifications-ghcr:latest
+    container_name: notifications-worker
+    env_file: .env
+    networks:
+      - rmc-network
+    restart: unless-stopped
+    command: celery -A app.celery_app worker --loglevel=info --concurrency=4
+
+  beat:
+    image: ghcr.io/edokaaa/rmc-notifications-ghcr:latest
+    container_name: notifications-beat
+    env_file: .env
+    networks:
+      - rmc-network
+    restart: unless-stopped
+    command: celery -A app.celery_app beat --loglevel=info
+
 
 networks:
   rmc-network:
