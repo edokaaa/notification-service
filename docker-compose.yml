@@ -3,83 +3,41 @@ version: '3.8'
 services:
   api:
     build: .
+    container_name: notifications-api
     ports:
-      - "8000:8000"
-    environment:
-      - APP_ENV=development
-      - DATABASE_URL=postgresql+asyncpg://postgres:password@db:5432/notifications
-      - REDIS_URL=redis://redis:6379/0
-      - CELERY_BROKER_URL=redis://redis:6379/1
-      - CELERY_RESULT_BACKEND=redis://redis:6379/2
-      - MAILJET_API_KEY=${MAILJET_API_KEY:-your_mailjet_api_key}
-      - MAILJET_SECRET_KEY=${MAILJET_SECRET_KEY:-your_mailjet_secret_key}
-      - ONESIGNAL_API_KEY=${ONESIGNAL_API_KEY:-your_onesignal_api_key}
-      - ONESIGNAL_APP_ID=${ONESIGNAL_APP_ID:-your_onesignal_app_id}
-      - USER_MANAGEMENT_SERVICE_URL=http://user-service:8001
-    depends_on:
-      - db
-      - redis
+      - "8003:8003"
+    env_file:
+      - .env
     volumes:
       - ./app:/app/app
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    networks:
+      - rmc-network
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8003 --reload
 
   worker:
     build: .
-    environment:
-      - APP_ENV=development
-      - DATABASE_URL=postgresql+asyncpg://postgres:password@db:5432/notifications
-      - REDIS_URL=redis://redis:6379/0
-      - CELERY_BROKER_URL=redis://redis:6379/1
-      - CELERY_RESULT_BACKEND=redis://redis:6379/2
-      - MAILJET_API_KEY=${MAILJET_API_KEY:-your_mailjet_api_key}
-      - MAILJET_SECRET_KEY=${MAILJET_SECRET_KEY:-your_mailjet_secret_key}
-      - ONESIGNAL_API_KEY=${ONESIGNAL_API_KEY:-your_onesignal_api_key}
-      - ONESIGNAL_APP_ID=${ONESIGNAL_APP_ID:-your_onesignal_app_id}
-      - USER_MANAGEMENT_SERVICE_URL=http://user-service:8001
-    depends_on:
-      - db
-      - redis
-    volumes:
-      - ./app:/app/app
+    container_name: notifications-worker
+    env_file:
+      - .env
+    networks:
+      - rmc-network
     command: celery -A app.celery_app worker --loglevel=info --concurrency=4
 
   beat:
     build: .
-    environment:
-      - APP_ENV=development
-      - DATABASE_URL=postgresql+asyncpg://postgres:password@db:5432/notifications
-      - REDIS_URL=redis://redis:6379/0
-      - CELERY_BROKER_URL=redis://redis:6379/1
-      - CELERY_RESULT_BACKEND=redis://redis:6379/2
-      - MAILJET_API_KEY=${MAILJET_API_KEY:-your_mailjet_api_key}
-      - MAILJET_SECRET_KEY=${MAILJET_SECRET_KEY:-your_mailjet_secret_key}
-      - ONESIGNAL_API_KEY=${ONESIGNAL_API_KEY:-your_onesignal_api_key}
-      - ONESIGNAL_APP_ID=${ONESIGNAL_APP_ID:-your_onesignal_app_id}
-    depends_on:
-      - db
-      - redis
-    volumes:
-      - ./app:/app/app
+    container_name: notifications-beat
+    env_file:
+      - .env
+    networks:
+      - rmc-network
     command: celery -A app.celery_app beat --loglevel=info
 
-  db:
-    image: postgres:15-alpine
-    environment:
-      - POSTGRES_DB=notifications
-      - POSTGRES_USER=postgres
-      - POSTGRES_PASSWORD=password
-    ports:
-      - "5432:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
+networks:
+  rmc-network:
+    name: rmc-network
 
-  redis:
-    image: redis:7-alpine
-    ports:
-      - "6379:6379"
-    volumes:
-      - redis_data:/data
-
-volumes:
-  postgres_data:
-  redis_data:
+# Note: postgres and redis are managed by rmc-infrastructure/docker-compose.yml
+# Start the shared infrastructure first:
+#   cd ../rmc-infrastructure && docker compose up -d
+# Then start this service:
+#   docker compose up
