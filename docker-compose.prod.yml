@@ -1,0 +1,17 @@
+version: '3.8'
+
+services:
+  user-mgmt:
+    image: ghcr.io/edokaaa/rmc-notifications-ghcr:latest
+    container_name: notifications
+    ports:
+      - "8003:8003"
+    env_file:
+      - .env
+    networks:
+      - rmc-network
+
+networks:
+  rmc-network:
+    name: rmc-network
+    external: true
